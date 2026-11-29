@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.8.0';
+var VERSION = '0.8.1';
 var TAG = 'garage-panel-' + VERSION.replace(/\./g, '-');
 if (customElements.get(TAG)) return;
 
@@ -337,7 +337,7 @@ class GaragePanel extends HTMLElement {
     var first = !this._hass;
     this._hass = h;
     var dark = !!(h.themes && h.themes.darkMode);
-    if (dark !== this.hasAttribute('dark')) this.toggleAttribute('dark', dark);
+    if (dark !== this.hasAttribute('dark')) { this.toggleAttribute('dark', dark); if (!first) this._loadImage(); }
     if (first) { this._mount(); this._load(); return; }
     var v = this._data && this._data.vehicle;
     if (!v) return;
@@ -432,14 +432,16 @@ class GaragePanel extends HTMLElement {
 
   async _loadImage() {
     var v = this._data && this._data.vehicle;
-    if (!v || this._imgFor === v.entry_id) return;
-    this._imgFor = v.entry_id;
+    /* Dark theme asks for the night drawing; the server falls back to the day one. */
+    var key = v && (v.entry_id + (this.hasAttribute('dark') ? ':night' : ''));
+    if (!v || this._imgFor === key) return;
+    this._imgFor = key;
     this._img = null;
     try {
-      var r = await this._hass.fetchWithAuth('/api/garage/' + v.entry_id + '/image');
-      if (!r.ok || this._imgFor !== v.entry_id) { this._render(); return; }
+      var r = await this._hass.fetchWithAuth('/api/garage/' + v.entry_id + '/image' + (key.slice(-6) === ':night' ? '?night=1' : ''));
+      if (!r.ok || this._imgFor !== key) { this._render(); return; }
       var url = URL.createObjectURL(await r.blob());
-      if (this._imgFor !== v.entry_id) return;   // switched vehicles while it loaded
+      if (this._imgFor !== key) return;   // switched vehicles or theme while it loaded
       this._img = url;
       this._render();
     } catch (e) { /* no picture is fine */ }

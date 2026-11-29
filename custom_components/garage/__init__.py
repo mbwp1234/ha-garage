@@ -58,6 +58,8 @@ PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 PANEL_FILE = FRONTEND_DIR / "garage-panel.js"
 IMAGE_NAMES = ("truck.png", "truck.jpg", "truck.webp", "vehicle.png", "vehicle.jpg")
+# The same drawing at night (lights on), for a dark theme. Optional: without one the day picture is served.
+NIGHT_NAMES = ("truck-night.png", "truck-night.webp", "vehicle-night.png", "vehicle-night.webp")
 
 _GLOBALS_REGISTERED = False
 
@@ -632,8 +634,10 @@ class GarageImageView(HomeAssistantView):
         if rt is None:
             return web.Response(status=404)
 
+        names = (NIGHT_NAMES + IMAGE_NAMES) if request.query.get("night") == "1" else IMAGE_NAMES
+
         def find():
-            for nm in IMAGE_NAMES:
+            for nm in names:
                 p = rt.store.root / nm
                 if p.is_file():
                     return p
