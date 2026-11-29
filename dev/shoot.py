@@ -74,7 +74,7 @@ var states = {}; Object.keys(FIX.states).forEach(function(k){ var x = FIX.states
 var hass = { states: states, themes: {darkMode: __DARK__},
   callWS: async function(m){ if (m.type === 'garage/get') return FIX; return {result: {id: 'x'}, vehicle: FIX.vehicle}; },
   callApi: async function(){ return []; },
-  fetchWithAuth: function(u){ return fetch('/truck.png'); } };
+  fetchWithAuth: function(u){ return fetch(u.indexOf('night=1') >= 0 ? '/truck-night.png' : '/truck.png'); } };
 var tag = [...document.querySelectorAll('script')].length && Object.keys(window).length;
 customElements.whenDefined('__TAG__').then(function(){
   var el = document.createElement('__TAG__'); el.hass = hass; el.narrow = __NARROW__; document.body.appendChild(el); window.el = el; });
@@ -104,6 +104,7 @@ def main() -> None:
     ver = panel.split("var VERSION = '")[1].split("'")[0]
     tag = "garage-panel-" + ver.replace(".", "-")
     img = next((folder / n for n in ("truck.png", "truck.jpg", "vehicle.png", "vehicle.jpg") if (folder / n).exists()), None)
+    night = next((folder / n for n in ("truck-night.png", "vehicle-night.png") if (folder / n).exists()), img)
     OUT.mkdir(parents=True, exist_ok=True)
 
     def page_for(pw_page, dark, narrow):
@@ -114,6 +115,8 @@ def main() -> None:
             u = r.request.url
             if u.endswith("/panel.js"):
                 r.fulfill(body=panel, content_type="application/javascript")
+            elif u.endswith("/truck-night.png") and night:
+                r.fulfill(body=night.read_bytes(), content_type="image/png")
             elif u.endswith("/truck.png") and img:
                 r.fulfill(body=img.read_bytes(), content_type="image/png")
             elif u.startswith("http://garage.test/"):

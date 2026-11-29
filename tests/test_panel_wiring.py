@@ -80,3 +80,10 @@ def test_hero_does_not_repeat_the_list():
     body = JS.split("  _hero(v) {")[1].split("\n  _layoutPills() {")[0]
     branch = body.split("} else if (s.over || s.soon) {")[1].split("} else if (fresh0) {")[0]
     assert "chips = [];" in branch
+
+
+def test_dark_theme_asks_for_the_night_picture_and_refetches_on_a_flip():
+    assert "'?night=1'" in JS and "this._imgFor = key" in JS
+    assert "this.toggleAttribute('dark', dark); if (!first) this._loadImage();" in JS
+    # the server falls back to the day picture when a vehicle has no night one
+    assert 'NIGHT_NAMES + IMAGE_NAMES) if request.query.get("night") == "1" else IMAGE_NAMES' in INIT
