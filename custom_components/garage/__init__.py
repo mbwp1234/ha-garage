@@ -50,6 +50,7 @@ from .const import (
 from .schedule import DEFAULT_ACTION, ItemStatus, compute, load_schedule, pace_per_day, summary
 from . import export as gexport
 from . import stats as gstats
+from . import tires as gtires
 from .store import GarageError, GarageStore, StoreConfig
 
 _LOGGER = logging.getLogger(__name__)
@@ -88,6 +89,13 @@ class GarageRuntime:
     batt_last: float | None = None
     assumed_mpg: float | None = None
     points: list[list[Any]] = field(default_factory=list)
+    tire_cfg: dict[str, Any] = field(default_factory=dict)   # settings.json "tires"
+
+    def tire_summary(self) -> dict[str, Any]:
+        c = self.tire_cfg or {}
+        num = lambda x: float(x) if isinstance(x, (int, float)) else None
+        return gtires.summary(self.stats.setdefault("tires", gtires.empty()), num(c.get("placard")), num(c.get("light")),
+                              dt_util.now().date(), bool(c.get("psi")))
 
     async def async_refresh(self) -> None:
         def work():
@@ -107,6 +115,7 @@ class GarageRuntime:
         self.storage = st
         self._known_odometer(settings.get("odometer"), entries)
         self.assumed_mpg = settings.get("mpg") if isinstance(settings.get("mpg"), (int, float)) else None
+        self.tire_cfg = settings.get("tires") if isinstance(settings.get("tires"), dict) else {}
         self.statuses = compute(self.schedule, entries, self.odometer, dt_util.now().date(),
                                 settings.get("profile", {}), settings.get("months", {}))
         self.summary = summary(self.statuses, len(entries))
@@ -184,7 +193,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     await _async_register_globals(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    await rt.async_refresh()
+    await rt.async_refresh()   # also reads settings.json "tires", which _track_learning needs
 
     @callback
     def _midnight(_now) -> None:
@@ -278,6 +287,37 @@ def _track_learning(hass: HomeAssistant, entry: ConfigEntry, rt: GarageRuntime) 
         rt.batt_last = _num(hass.states.get(rt.battery_entity))
         entry.async_on_unload(async_track_state_change_event(hass, [rt.battery_entity], battery_changed))
 
+    # Tires: settings.json "tires" {"psi": {fl, fr, rl, rr: entity}, "temp": {...}, "placard", "light"}.
+    # Read once here: a changed entity map needs the entry reloaded (placard edits do not).
+    cfg = rt.tire_cfg or {}
+    by_entity: dict[str, tuple[str, str]] = {}
+    for kind, key in (("psi", "psi"), ("temp", "temp")):
+        for pos, ent in (cfg.get(key) or {}).items():
+            if isinstance(ent, str) and pos in gtires.POS:
+                by_entity[ent] = (kind, pos)
+
+    @callback
+    def tire_changed(event) -> None:
+        kind, pos = by_entity[event.data["entity_id"]]
+        new = event.data.get("new_state")
+        v = _num(new)
+        if v is None:
+            if _num(event.data.get("old_state")) is not None:     # asleep: keep the drive on disk
+                hass.async_create_task(save(force=True))
+            return
+        unit = (new.attributes or {}).get("unit_of_measurement")
+        v = gtires.to_psi(v, unit) if kind == "psi" else gtires.to_f(v, unit)
+        now = dt_util.now()
+        tstate = rt.stats.setdefault("tires", gtires.empty())
+        before = (tstate.get("drive") or {}).get("started")
+        gtires.on_reading(tstate, kind, pos, v, now, now.date().isoformat())
+        if (tstate.get("drive") or {}).get("started") != before:
+            hass.async_create_task(save(force=True))             # a new drive: its cold start is the record
+        async_dispatcher_send(hass, SIGNAL_UPDATED.format(rt.entry_id))
+
+    if by_entity:
+        entry.async_on_unload(async_track_state_change_event(hass, list(by_entity), tire_changed))
+
 
 # ------------------------------------------------------------------ panel, API, services
 
@@ -306,6 +346,7 @@ async def _async_register_globals(hass: HomeAssistant) -> None:
         websocket_api.async_register_command(hass, ws_profile)
         websocket_api.async_register_command(hass, ws_export)
         websocket_api.async_register_command(hass, ws_odometer)
+        websocket_api.async_register_command(hass, ws_tire_repaired)
         hass.http.register_view(GarageImageView())
         hass.http.register_view(GarageRecordView())
         # Registered even before a panel file exists: routes can't be added later without a restart.
@@ -363,6 +404,7 @@ def snapshot(rt: GarageRuntime) -> dict[str, Any]:
         "economy": rt.economy(), "battery_entity": rt.battery_entity,
         "refuels": (rt.stats.get("refuels") or [])[-12:], "rest": (rt.stats.get("rest") or [])[-40:],
         "items": [s.as_dict() for s in rt.statuses],
+        "tires": rt.tire_summary(),
     }
 
 
@@ -595,6 +637,26 @@ async def ws_export(hass, connection, msg):
 @websocket_api.async_response
 async def ws_odometer(hass, connection, msg):
     await _ws_write(hass, connection, msg, lambda rt, name: rt.store.set_odometer(msg["miles"]))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "garage/tire_repaired", vol.Optional("entry_id"): str,
+                                  vol.Required("pos"): vol.In(list(gtires.POS))})
+@websocket_api.async_response
+async def ws_tire_repaired(hass, connection, msg):
+    """A repaired tire's leak history starts again today (the chip and the Home row clear)."""
+    try:
+        rt = _rt(hass, msg.get("entry_id"))
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "not_found", str(err))
+        return
+    gtires.mark_repaired(rt.stats.setdefault("tires", gtires.empty()), msg["pos"], dt_util.now().date().isoformat())
+    try:
+        await hass.async_add_executor_job(rt.store.save_stats, rt.stats)
+    except GarageError as err:
+        connection.send_error(msg["id"], "failed", str(err))
+        return
+    async_dispatcher_send(hass, SIGNAL_UPDATED.format(rt.entry_id))
+    connection.send_result(msg["id"], {"vehicle": snapshot(rt)})
 
 
 class GarageRecordView(HomeAssistantView):

@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.8.1';
+var VERSION = '0.9.0';
 var TAG = 'garage-panel-' + VERSION.replace(/\./g, '-');
 if (customElements.get(TAG)) return;
 
@@ -31,7 +31,7 @@ var CSS = [
 '.app{max-width:560px;margin:0 auto;padding:0 16px calc(48px + env(safe-area-inset-bottom,0px))}',
 '.cols{display:flex;flex-direction:column;gap:16px}',
 '.col{display:contents}',
-'.hero{order:1}.roadcard{order:2}.list{order:3}#tiles{order:4}.logcard{order:5}',
+'.hero{order:1}.tires{order:2}.roadcard{order:3}.list{order:4}#tiles{order:5}.logcard{order:6}',
 '@media (min-width:1060px){.vtabs{flex:0 1 auto}.vtab{flex:0 0 auto;min-width:150px;padding:0 22px}.app{max-width:1160px}.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}.col{display:flex;flex-direction:column;gap:16px;min-width:0}#tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}',
 '.top{display:flex;align-items:center;gap:6px;height:58px}',
 '.iconbtn{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;color:var(--ink2)}',
@@ -161,6 +161,31 @@ var CSS = [
 '.tank{position:relative;height:30px;border-radius:10px;background:var(--track);overflow:hidden}',
 '.tank i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,color-mix(in srgb,var(--cav) 70%,transparent),var(--cav))}',
 '.tank b{position:absolute;top:6px;bottom:6px;width:1.5px;background:color-mix(in srgb,var(--card) 70%,transparent)}',
+'.tires .tgrid{display:grid;grid-template-columns:minmax(0,1fr) 112px minmax(0,1fr);height:232px;margin-top:6px}',
+'.tires .side{display:flex;flex-direction:column;justify-content:space-between;padding:30px 0 34px}',
+'.tires .side.l{align-items:flex-end;padding-right:14px;text-align:right}.tires .side.r{align-items:flex-start;padding-left:14px}',
+'.tires .tw{display:block;text-align:inherit;border-radius:14px;padding:2px 4px;margin:-2px -4px;position:relative}',
+'.tires .tw::after{content:"";position:absolute;inset:-8px -10px}',
+'.tires .pos{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);font-weight:600}',
+'.tires .psi{display:flex;align-items:baseline;gap:4px;font-size:40px;font-weight:300;line-height:1.05;letter-spacing:-.03em}',
+'.side.l .psi{justify-content:flex-end}.tires .psi small{font-size:13px;color:var(--ink3);font-weight:500;letter-spacing:0}',
+'.tires .psi.low{color:var(--soonink)}.tires .psi.flat{color:var(--over)}.tires .psi.miss{color:var(--ink3);opacity:.6}',
+'.tires .ft{border-top:1px solid var(--track);padding-top:12px;margin-top:4px;display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--ink3)}',
+'.tires .ft b{font-weight:500;color:var(--ink2)}',
+'.warnchip{margin-left:auto;height:28px;padding:0 11px;border-radius:14px;display:inline-flex;align-items:center;font-size:12.5px;font-weight:600;color:var(--soonink);background:color-mix(in srgb,var(--soon) 16%,transparent)}',
+'.warnchip.over{color:var(--over);background:color-mix(in srgb,var(--over) 14%,transparent)}',
+'.hdnote{margin-left:auto;font-size:13px;color:var(--ink3)}',
+'.ttabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:4px;border-radius:999px;background:var(--card2);margin-top:14px}',
+'.ttabs button{height:38px;border-radius:999px;font-weight:500;font-size:14px;color:var(--ink2)}',
+'.ttabs button[aria-selected="true"]{background:var(--cav);color:#fff;font-weight:650}:host([dark]) .ttabs button[aria-selected="true"]{color:#0A0E18}',
+'.ttabs button.low[aria-selected="true"]{background:var(--soon);color:#1A1203}.ttabs button.low{color:var(--soonink)}',
+'.tbig{display:flex;align-items:baseline;gap:8px;margin-top:18px}',
+'.tbig .n{font-size:64px;font-weight:300;line-height:1;letter-spacing:-.04em}.tbig .n.low{color:var(--soonink)}.tbig .n.flat{color:var(--over)}',
+'.tbig .u{font-size:16px;color:var(--ink3)}',
+'.tchart{margin-top:16px}.tchart svg{display:block;width:100%;height:auto}',
+'.tleg{display:flex;align-items:center;gap:14px;font-size:12px;color:var(--ink3);margin-top:6px}.tleg span{display:flex;align-items:center;gap:6px}.tleg i{width:14px;height:3px;border-radius:2px}',
+'.trows{margin-top:16px;background:var(--card2);border-radius:20px;padding:4px 16px}',
+'.trows div{display:flex;justify-content:space-between;padding:12px 0;font-size:15px}.trows div+div{border-top:1px solid var(--track)}.trows span:first-child{color:var(--ink2)}',
 '.hatchbox{height:30px;border-radius:10px;background:repeating-linear-gradient(45deg,var(--hatch) 0 3px,transparent 3px 8px)}',
 '.mini{font-size:11px;font-weight:600;color:var(--ink3)}',
 /* log */
@@ -252,6 +277,7 @@ var CSS = [
 ].join('\n');
 
 var I = {
+  tire: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="10" cy="10" r="8" stroke-width="1.8"/><circle cx="10" cy="10" r="3.2" stroke-width="1.6"/></svg>',
   down: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   menu: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
   odo: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 18a9 9 0 1 1 16 0"/><path d="M12 14l4-5"/></svg>',
@@ -344,6 +370,9 @@ class GaragePanel extends HTMLElement {
     var src = h.states[v.odometer_entity];
     var sig = src ? src.state : '';
     if (sig !== this._odoSig) { this._odoSig = sig; this._soon(); }
+    var tc = (this._data.settings && this._data.settings.tires) || {};
+    var tsig = Object.keys(tc.psi || {}).map(function (k) { var x = h.states[tc.psi[k]]; return x ? x.state : ''; }).join('|');
+    if (tsig !== this._tireSig) { var had = this._tireSig != null; this._tireSig = tsig; if (had) this._soon(); }
     var run = this._running();
     if (run !== this._runSig) { this._runSig = run; this._render(); return; }
     this._paintTiles();
@@ -539,14 +568,14 @@ class GaragePanel extends HTMLElement {
     if (this._err) html += '<div class="banner">' + esc(this._err) + '</div>';
     if (v.error) html += '<div class="banner">' + esc(v.error) + '</div>';
     else if (v.storage && v.storage.mounted === false) html += '<div class="banner">The garage folder isn\'t mounted, so nothing can be logged right now.</div>';
-    html += '<div class="cols"><div class="col">' + this._hero(v) + this._road(v) + this._tiles() + '</div><div class="col">' +
+    html += '<div class="cols"><div class="col">' + this._hero(v) + this._tiresCard(v) + this._road(v) + this._tiles() + '</div><div class="col">' +
       this._list(v) + this._logCard(d.log || []) + '</div></div>';
     var y = this.shadowRoot.querySelector('.scroll').scrollTop;
     this._root.innerHTML = html;
     this.shadowRoot.querySelector('.scroll').scrollTop = y;
     this._paintTiles();
     this._layoutPills();
-    if (this._sheet && (this._sheet.kind === 'item' || this._sheet.kind === 'poster')) this._renderSheet(true);
+    if (this._sheet && (this._sheet.kind === 'item' || this._sheet.kind === 'poster' || this._sheet.kind === 'tire')) this._renderSheet(true);
   }
 
   /* One tab per vehicle, only when there is more than one. The badge is that vehicle's worst news:
@@ -798,6 +827,169 @@ class GaragePanel extends HTMLElement {
       });
     });
     return html + '</section>';
+  }
+
+  /* ------------------------------------------------------------------ tires
+     The integration learns them (cold = the first reading after a 3 h rest, the number a
+     placard is written for; warm = the end of a drive) and decides what is low or leaking,
+     comparing each tire with the other three so a cold snap is never a leak. This only draws. */
+  _tireBody(cls, fill) {
+    var c = (this._data.settings && this._data.settings.tires) || {};
+    var pos = { fl: 0, fr: 1, rl: 2, rr: 3 };
+    if (c.body === 'car') {
+      var R = [[8, 40], [89, 40], [8, 156], [89, 156]];
+      var tire = function (p) { var r = R[pos[p]]; return '<rect x="' + r[0] + '" y="' + r[1] + '" width="15" height="36" rx="6" ' + fill(p) + '/>'; };
+      return '<svg width="112" height="232" viewBox="0 0 112 232" role="img" aria-label="' + esc(cls) + '"><defs><pattern id="th" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="var(--ink3)" stroke-width="1.4" opacity=".55"/></pattern></defs>' +
+        ['fl', 'fr', 'rl', 'rr'].map(tire).join('') +
+        '<rect x="18" y="16" width="76" height="200" rx="30" fill="var(--card2)" stroke="color-mix(in srgb,var(--ink3) 60%,transparent)" stroke-width="1.5"/>' +
+        '<rect x="11" y="74" width="8" height="6" rx="2" fill="color-mix(in srgb,var(--ink3) 50%,transparent)"/><rect x="93" y="74" width="8" height="6" rx="2" fill="color-mix(in srgb,var(--ink3) 50%,transparent)"/>' +
+        '<path d="M26 70 Q56 60 86 70 L82 90 Q56 84 30 90 Z" fill="color-mix(in srgb,var(--ink3) 28%,transparent)"/><rect x="29" y="92" width="54" height="78" rx="12" fill="color-mix(in srgb,var(--ink3) 16%,transparent)"/>' +
+        '<path d="M30 174 Q56 178 82 174 L80 192 Q56 197 32 192 Z" fill="color-mix(in srgb,var(--ink3) 28%,transparent)"/></svg>';
+    }
+    var T = [[6, 36], [90, 36], [6, 160], [90, 160]];
+    var ttire = function (p) { var r = T[pos[p]]; return '<rect x="' + r[0] + '" y="' + r[1] + '" width="16" height="40" rx="5" ' + fill(p) + '/>'; };
+    return '<svg width="112" height="232" viewBox="0 0 112 232" role="img" aria-label="' + esc(cls) + '"><defs><pattern id="th" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="var(--ink3)" stroke-width="1.4" opacity=".55"/></pattern></defs>' +
+      ['fl', 'fr', 'rl', 'rr'].map(ttire).join('') +
+      '<rect x="16" y="8" width="80" height="216" rx="16" fill="var(--card2)" stroke="color-mix(in srgb,var(--ink3) 45%,transparent)" stroke-width="1.5"/>' +
+      '<rect x="10" y="64" width="7" height="6" rx="2" fill="color-mix(in srgb,var(--ink3) 45%,transparent)"/><rect x="95" y="64" width="7" height="6" rx="2" fill="color-mix(in srgb,var(--ink3) 45%,transparent)"/>' +
+      '<path d="M24 60 Q56 52 88 60 L84 76 Q56 71 28 76 Z" fill="color-mix(in srgb,var(--ink3) 26%,transparent)"/><rect x="27" y="78" width="58" height="42" rx="8" fill="color-mix(in srgb,var(--ink3) 12%,transparent)"/>' +
+      '<path d="M28 122 Q56 126 84 122 L84 128 Q56 131 28 128 Z" fill="color-mix(in srgb,var(--ink3) 26%,transparent)"/>' +
+      '<rect x="24" y="134" width="64" height="82" rx="5" fill="none" stroke="color-mix(in srgb,var(--ink3) 45%,transparent)" stroke-width="1.5"/>' +
+      '<path d="M24 155h64M24 175h64M24 195h64" stroke="var(--track)" stroke-width="1.2"/></svg>';
+  }
+
+  _tireState(t, p) {
+    var r = t.now && t.now[p];
+    if (!r) return 'miss';
+    if ((t.flat || []).indexOf(p) >= 0) return 'flat';
+    if ((t.low || []).indexOf(p) >= 0 || (t.leak && t.leak.pos === p)) return 'low';
+    return 'ok';
+  }
+
+  _driveWhen(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d)) return '';
+    var day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    return (day === today() ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : dmonth(day)) + ' drive';
+  }
+
+  _tiresCard(v) {
+    var c = this._data.settings && this._data.settings.tires;
+    var t = v.tires;
+    if (!c || !t) return '';
+    var self = this;
+    var NM = { fl: 'Front left', fr: 'Front right', rl: 'Rear left', rr: 'Rear right' };
+    var on = t.configured;
+    var fill = function (p) {
+      var s = on ? self._tireState(t, p) : 'miss';
+      if (s === 'miss') return 'fill="url(#th)" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="3 3"';
+      if (s === 'low') return 'fill="var(--soon)" stroke="var(--soon)" stroke-width="1.5"';
+      if (s === 'flat') return 'fill="var(--over)" stroke="var(--over)" stroke-width="1.5"';
+      return 'fill="var(--track)" stroke="var(--ink3)" stroke-width="1.5"';
+    };
+    var cell = function (p) {
+      var r = on && t.now[p], s = on ? self._tireState(t, p) : 'miss';
+      var n = r ? '<span>' + Math.round(r.psi) + '</span><small>psi</small>' : '<span>—</span>';
+      var lbl = NM[p] + ', ' + (r ? Math.round(r.psi) + ' psi' + (r.cold ? ' cold' : '') : 'no reading');
+      return (on ? '<button class="tw" data-act="tire" data-pos="' + p + '" aria-label="' + esc(lbl) + '">' : '<div class="tw">') +
+        '<div class="pos">' + NM[p] + '</div><div class="psi ' + (s === 'ok' ? '' : s) + '">' + n + '</div>' + (on ? '</button>' : '</div>');
+    };
+    var when = this._driveWhen(t.drive_at);
+    var lk = t.leak;
+    var chip = lk ? '<span class="warnchip">' + (lk.drop < 0 ? '−' : '') + Math.abs(Math.round(lk.drop)) + ' psi in ' + lk.days + ' day' + (lk.days === 1 ? '' : 's') + '</span>' : '';
+    var right = !on ? '<span class="hdnote">' + (v.odometer_entity ? 'Not reporting' : 'No dongle yet') + '</span>' : chip || (when ? '<span class="hdnote">' + esc(when) + '</span>' : '');
+    var temps = Object.keys(t.temp || {}).map(function (k) { return t.temp[k]; });
+    var tf = temps.length ? Math.round(temps.reduce(function (a, b) { return a + b; }, 0) / temps.length) : null;
+    var ftR = !on ? '' : chip && when ? '<span>' + esc(when) + '</span>' : tf != null ? '<span>Tires <b>' + tf + '°F</b></span>' : '';
+    return '<section class="card tires" aria-label="Tires"><div class="hd"><span class="ico">' + I.tire + '</span><span class="t">Tires</span>' + right + '</div>' +
+      '<div class="tgrid"><div class="side l">' + cell('fl') + cell('rl') + '</div>' +
+      this._tireBody(v.name + ' seen from above', fill) +
+      '<div class="side r">' + cell('fr') + cell('rr') + '</div></div>' +
+      '<div class="ft">' + (t.placard ? '<span>Placard <b>' + fmt(t.placard) + ' psi</b> cold</span>' : '<span></span>') + ftR + '</div></section>';
+  }
+
+  _tireSheet(s) {
+    var v = this._data.vehicle, t = v.tires || {};
+    var NM = { fl: 'Front left', fr: 'Front right', rl: 'Rear left', rr: 'Rear right' };
+    var P = ['fl', 'fr', 'rl', 'rr'];
+    var p = P.indexOf(s.pos) >= 0 ? s.pos : 'fl';
+    var self = this;
+    var html = this._sheetHead(NM[p]);
+    html += '<div class="mini" style="margin-top:2px">' + esc(v.name) + ' · Tires</div>';
+    html += '<div class="ttabs" role="tablist" aria-label="Tire">' + P.map(function (q) {
+      var r = t.now && t.now[q], st = self._tireState(t, q);
+      return '<button role="tab" data-act="tpos" data-pos="' + q + '" class="' + (st === 'low' || st === 'flat' ? 'low' : '') + '" aria-selected="' + (q === p) + '">' + q.toUpperCase() + ' ' + (r ? Math.round(r.psi) : '—') + '</button>';
+    }).join('') + '</div>';
+    var r = t.now && t.now[p], st = this._tireState(t, p);
+    var under = r && r.cold && t.placard ? Math.round(t.placard - r.psi) : 0;
+    html += '<div class="tbig"><span class="n ' + (st === 'ok' || st === 'miss' ? '' : st) + '">' + (r ? Math.round(r.psi) : '—') + '</span><span class="u">' +
+      (r ? (r.cold ? 'psi cold' : 'psi at the start of a drive') : 'no reading yet') + '</span>' +
+      (under >= 1 ? '<span class="warnchip' + (st === 'flat' ? ' over' : '') + '">' + under + ' under placard</span>' : '') + '</div>';
+    html += this._tireChart(t, p);
+    var w = t.warm && t.warm[p], tp = t.temp && t.temp[p];
+    html += '<div class="trows"><div><span>Warm, end of drive</span><span>' + (w == null ? '—' : Math.round(w) + ' psi') + '</span></div>' +
+      '<div><span>Tire temperature</span><span>' + (tp == null ? '—' : Math.round(tp) + '°F') + '</span></div></div>';
+    if (st === 'low' || st === 'flat') html += '<div class="btns" style="grid-template-columns:1fr;margin-top:16px"><button class="pri" data-act="tirefix" data-pos="' + p + '">' + I.check + 'Log tire repair</button></div>';
+    return html;
+  }
+
+  /* 30 days of cold readings: this tire in colour, the other three as one grey line (their
+     mean), the placard and the dash light as dashed rules. A day with no cold start is a gap,
+     never a dip. */
+  _tireChart(t, p) {
+    var days = t.days || [];
+    var pts = days.filter(function (d) { return d.cold && d.cold[p] != null; });
+    if (!pts.length) return '<div class="tchart"><div class="hatchbox" style="height:120px"></div><div class="mini" style="margin-top:6px">No cold readings yet. The first one comes after the truck has sat 3 hours.</div></div>';
+    var W = 350, H = 196, top = 14, bot = 168, x0 = 16, x1 = 334;
+    var end = pd(today()), start = new Date(end.getTime() - 29 * 86400000);
+    var vals = [];
+    days.forEach(function (d) { Object.keys(d.cold || {}).forEach(function (k) { vals.push(d.cold[k]); }); });
+    var lo = Math.min.apply(null, vals.concat([t.light || Infinity])) - 2, hi = Math.max.apply(null, vals.concat([t.placard || -Infinity])) + 2;
+    var X = function (ds) { return x0 + (pd(ds).getTime() - start.getTime()) / (29 * 86400000) * (x1 - x0); };
+    var Y = function (v) { return bot - (v - lo) / (hi - lo) * (bot - top); };
+    var line = function (series, attrs) {
+      var segs = [], cur = [], prev = null;
+      series.forEach(function (s) {
+        var gap = prev && (pd(s[0]) - pd(prev)) > 1.5 * 86400000;
+        if (gap && cur.length) { segs.push(cur); cur = []; }
+        cur.push(X(s[0]).toFixed(1) + ',' + Y(s[1]).toFixed(1)); prev = s[0];
+      });
+      if (cur.length) segs.push(cur);
+      return segs.map(function (sg) { return sg.length > 1 ? '<polyline fill="none" ' + attrs + ' points="' + sg.join(' ') + '"/>' : ''; }).join('');
+    };
+    var mine = pts.map(function (d) { return [d.d, d.cold[p]]; });
+    var oth = days.map(function (d) {
+      var o = ['fl', 'fr', 'rl', 'rr'].filter(function (q) { return q !== p && d.cold && d.cold[q] != null; }).map(function (q) { return d.cold[q]; });
+      return o.length ? [d.d, o.reduce(function (a, b) { return a + b; }, 0) / o.length] : null;
+    }).filter(Boolean);
+    var st = this._tireState(t, p), col = st === 'flat' ? 'var(--over)' : st === 'low' ? 'var(--soon)' : 'var(--cav)';
+    var last = mine[mine.length - 1];
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Cold pressure over 30 days">';
+    if (t.placard) svg += '<line x1="' + x0 + '" y1="' + Y(t.placard).toFixed(1) + '" x2="' + x1 + '" y2="' + Y(t.placard).toFixed(1) + '" stroke="var(--cav)" stroke-width="1.2" stroke-dasharray="4 4"/>';
+    if (t.light) svg += '<line x1="' + x0 + '" y1="' + Y(t.light).toFixed(1) + '" x2="' + x1 + '" y2="' + Y(t.light).toFixed(1) + '" stroke="var(--over)" stroke-width="1.2" stroke-dasharray="2 4"/>';
+    svg += line(oth, 'stroke="color-mix(in srgb,var(--ink3) 55%,transparent)" stroke-width="1.6" stroke-linejoin="round"');
+    svg += line(mine, 'stroke="' + col + '" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"');
+    svg += '<circle cx="' + X(last[0]).toFixed(1) + '" cy="' + Y(last[1]).toFixed(1) + '" r="5" fill="' + col + '" stroke="var(--card)" stroke-width="2"/>';
+    var labs = '';
+    if (t.placard) labs += '<text x="' + x0 + '" y="' + (Y(t.placard) - 6).toFixed(1) + '" fill="var(--ink3)" font-size="11" stroke="var(--card)" stroke-width="4" paint-order="stroke" stroke-linejoin="round">Placard ' + fmt(t.placard) + '</text>';
+    if (t.light) labs += '<text x="' + x0 + '" y="' + (Y(t.light) + 15).toFixed(1) + '" fill="var(--over)" font-size="11" stroke="var(--card)" stroke-width="4" paint-order="stroke" stroke-linejoin="round">Dash light ≈ ' + fmt(t.light) + '</text>';
+    svg += labs;
+    var mid = new Date(start.getTime() + 15 * 86400000);
+    var md = mid.getFullYear() + '-' + String(mid.getMonth() + 1).padStart(2, '0') + '-' + String(mid.getDate()).padStart(2, '0');
+    var sd = start.getFullYear() + '-' + String(start.getMonth() + 1).padStart(2, '0') + '-' + String(start.getDate()).padStart(2, '0');
+    svg += '<text x="' + x0 + '" y="190" fill="var(--ink3)" font-size="11">' + esc(dmonth(sd)) + '</text><text x="175" y="190" fill="var(--ink3)" font-size="11" text-anchor="middle">' + esc(dmonth(md)) + '</text><text x="' + x1 + '" y="190" fill="var(--ink3)" font-size="11" text-anchor="end">Today</text></svg>';
+    return '<figure class="tchart" style="margin:16px 0 0">' + svg + '<figcaption class="tleg"><span><i style="background:' + col + '"></i>' + ({ fl: 'Front left', fr: 'Front right', rl: 'Rear left', rr: 'Rear right' })[p] + '</span><span><i style="background:color-mix(in srgb,var(--ink3) 55%,transparent)"></i>Other three</span></figcaption></figure>';
+  }
+
+  async _tireFix(pos) {
+    try {
+      var r = await this._hass.callWS({ type: 'garage/tire_repaired', entry_id: this._data.vehicle.entry_id, pos: pos });
+      if (r && r.vehicle) this._data.vehicle = r.vehicle;
+      this._toast(({ fl: 'Front left', fr: 'Front right', rl: 'Rear left', rr: 'Rear right' })[pos] + ' marked repaired');
+      this._render();
+      this._renderSheet(true);
+    } catch (e) { this._toast((e && e.message) || 'Could not save.'); }
   }
 
   _tiles() {
@@ -1068,7 +1260,7 @@ class GaragePanel extends HTMLElement {
   _renderSheet(keep) {
     var s = this._sheet;
     if (!s || !this._data || !this._data.vehicle) return;
-    var body = s.kind === 'item' ? this._itemSheet(s.n) : s.kind === 'poster' ? this._posterSheet() : s.kind === 'catchup' ? this._catchSheet(s) : s.kind === 'odo' ? this._odoSheet() : this._logSheet(s);
+    var body = s.kind === 'item' ? this._itemSheet(s.n) : s.kind === 'poster' ? this._posterSheet() : s.kind === 'catchup' ? this._catchSheet(s) : s.kind === 'odo' ? this._odoSheet() : s.kind === 'tire' ? this._tireSheet(s) : this._logSheet(s);
     var inner = this._sw.querySelector('.sheet .in');
     if (keep && inner) { var y = inner.scrollTop; inner.innerHTML = body; inner.scrollTop = y; return; }
     this._sw.innerHTML = '<div class="scrim" data-act="close"></div><div class="sheet" role="dialog" aria-modal="true"><div class="in">' + body + '</div></div>';
@@ -1253,6 +1445,9 @@ class GaragePanel extends HTMLElement {
     if (a === 'item') { this._open({ kind: 'item', n: n }); return; }
     if (a === 'poster') { this._open({ kind: 'poster' }); return; }
     if (a === 'close') { this._close(); return; }
+    if (a === 'tire') { this._open({ kind: 'tire', pos: el.dataset.pos }); return; }
+    if (a === 'tpos') { this._sheet.pos = el.dataset.pos; this._renderSheet(true); return; }
+    if (a === 'tirefix') { this._tireFix(el.dataset.pos); return; }
     if (a === 'export') { this._export(); return; }
     if (a === 'all') { this._showAll = !this._showAll; this._render(); return; }
     if (a === 'log') { this._open({ kind: 'log', sel: n ? [n] : [] }); return; }

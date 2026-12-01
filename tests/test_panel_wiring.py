@@ -87,3 +87,13 @@ def test_dark_theme_asks_for_the_night_picture_and_refetches_on_a_flip():
     assert "this.toggleAttribute('dark', dark); if (!first) this._loadImage();" in JS
     # the server falls back to the day picture when a vehicle has no night one
     assert 'NIGHT_NAMES + IMAGE_NAMES) if request.query.get("night") == "1" else IMAGE_NAMES' in INIT
+
+
+def test_tires_are_drawn_opened_and_repaired_end_to_end():
+    assert "this._hero(v) + this._tiresCard(v)" in JS
+    assert "s.kind === 'tire' ? this._tireSheet(s)" in JS
+    assert "type: 'garage/tire_repaired'" in JS
+    assert '"garage/tire_repaired"' in INIT and "register_command(hass, ws_tire_repaired)" in INIT
+    assert '"tires": rt.tire_summary()' in INIT
+    # phone order: the tires card sits right under the picture
+    assert ".hero{order:1}.tires{order:2}" in JS
