@@ -62,3 +62,25 @@ def test_range_is_none_without_economy():
     assert stats.range_miles(40.0, None) is None
     assert stats.range_miles(None, 20.0) is None
     assert stats.range_miles(37.854, 20.0) == 200
+
+
+def test_battery_rest_rejects_the_alternator():
+    """The dongle also goes quiet mid-drive (out of Wi-Fi with the engine running): its last
+    reading was 13.8 V, which is charging, not rest. Two such samples were stored before v0.10.0."""
+    s = stats.empty()
+    stats.on_battery_sleep(s, 13.81, "drive")
+    stats.on_battery_sleep(s, 12.95, "rest")
+    assert s["rest"] == [{"at": "rest", "v": 12.95}]
+    s["rest"] = [{"at": "a", "v": 12.52}, {"at": "b", "v": 13.81}, {"at": "c", "v": 13.82}, {"at": "d", "v": 12.6}]
+    stats.clean(s)
+    assert [r["at"] for r in s["rest"]] == ["a", "d"]
+
+
+def test_economy_lists_each_measured_tank():
+    s = stats.empty()
+    for at, odo, before, after in [("t0", 1000, 10, 75), ("t1", 1300, 20, 76), ("t2", 1700, 12, 74)]:
+        s["refuels"].append({"at": at, "odometer": odo, "before": before, "after": after})
+    e = stats.economy(s, TANK)
+    assert [t["at"] for t in e["tanks"]] == ["t1", "t2"]
+    assert e["tanks"][0]["miles"] == 300 and e["tanks"][0]["mpg"] == round(300 / (55 / stats.L_PER_GAL), 1)
+    assert stats.economy(stats.empty(), TANK)["tanks"] == []

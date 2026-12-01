@@ -47,8 +47,8 @@ def fixture(folder: Path, odometer: float | None, schedule_id: str, states: dict
     vehicle = {
         "entry_id": "dev", "name": name or ("Tacoma" if "taco" in folder.name.lower() else "Example"), "error": None,
         "storage": {"mounted": True, "exists": True, "has_log": True}, "odometer": odometer,
-        "odometer_as_of": "2026-01-01T00:00:00+00:00", "odometer_entity": None if typed else "sensor.dev_odometer",
-        "fuel_entity": None if typed else "sensor.dev_fuel", "tank_l": 79.9,
+        "odometer_as_of": "2026-01-01T00:00:00+00:00", "odometer_entity": None if typed else ODO_ENTITY,
+        "fuel_entity": None if typed else FUEL_ENTITY, "tank_l": 79.9,
         "fuel": None, "schedule": s, "summary": sched.summary(st, len(log)), "pace": None if pace is None else round(pace, 1),
         "points": sorted([e["date"], e["odometer"]] for e in log if e.get("odometer") is not None),
         "items": [x.as_dict() for x in st],
@@ -66,6 +66,8 @@ def fixture(folder: Path, odometer: float | None, schedule_id: str, states: dict
 
 
 TIRES_DEMO = "file"
+FUEL_ENTITY = "sensor.dev_fuel"
+ODO_ENTITY = "sensor.dev_odometer"
 
 
 def _tires_fixture(stats, settings, demo):
@@ -104,12 +106,27 @@ function st(v, unit, age){ var t = new Date(Date.now() - (age || 0) * 1000).toIS
 var states = {}; Object.keys(FIX.states).forEach(function(k){ var x = FIX.states[k]; states[k] = st(x[0], x[1], x[2]); });
 var hass = { states: states, themes: {darkMode: __DARK__},
   callWS: async function(m){ if (m.type === 'garage/get') return FIX; return {result: {id: 'x'}, vehicle: FIX.vehicle}; },
-  callApi: async function(){ return []; },
+  callApi: async function(method, path){ if (__LIVE__ && path.indexOf('history/period/') === 0) { var r = await fetch('/api/' + path); return r.json(); } return []; },
   fetchWithAuth: function(u){ return fetch(u.indexOf('night=1') >= 0 ? '/truck-night.png' : '/truck.png'); } };
 var tag = [...document.querySelectorAll('script')].length && Object.keys(window).length;
 customElements.whenDefined('__TAG__').then(function(){
   var el = document.createElement('__TAG__'); el.hass = hass; el.narrow = __NARROW__; document.body.appendChild(el); window.el = el; });
 </script></body></html>"""
+
+
+def _env(path: str | None, url: str | None) -> dict:
+    """HOMEASSISTANT_URL / HOMEASSISTANT_TOKEN from a .env (never from the command line)."""
+    cand = [Path(path)] if path else [d / ".env" for d in [Path.cwd(), *Path.cwd().parents]]
+    for f in cand:
+        if f.is_file():
+            env = {}
+            for line in f.read_text().splitlines():
+                if "=" in line and not line.lstrip().startswith("#"):
+                    k, v = line.split("=", 1)
+                    env[k.strip()] = v.strip().strip("'\"")
+            if env.get("HOMEASSISTANT_TOKEN"):
+                return {"url": (url or env.get("HOMEASSISTANT_URL", "")).rstrip("/"), "token": env["HOMEASSISTANT_TOKEN"]}
+    raise SystemExit("no .env with HOMEASSISTANT_TOKEN found; pass --env")
 
 
 def main() -> None:
@@ -124,9 +141,18 @@ def main() -> None:
     ap.add_argument("--item", type=int, default=1, help="which item's sheet to shoot")
     ap.add_argument("--tires", default="file", choices=["file", "ok", "leak", "none"], help="tire fixture")
     ap.add_argument("--battery", help="the dongle supply-voltage entity (battery_entity option)")
+    ap.add_argument("--live-history", action="store_true",
+                    help="answer history calls from live HA (HOMEASSISTANT_URL/_TOKEN from a .env above cwd, or --env)")
+    ap.add_argument("--fuel-entity", default="sensor.dev_fuel")
+    ap.add_argument("--odo-entity", default="sensor.dev_odometer")
+    ap.add_argument("--env", help="path to the .env holding HOMEASSISTANT_URL and HOMEASSISTANT_TOKEN")
+    ap.add_argument("--url", help="HA address, overriding the .env one")
+    ap.add_argument("--tile", action="append", default=[], help="shoot this tile's sheet (index into settings tiles); repeatable, 'all' for every one")
     a = ap.parse_args()
     global TIRES_DEMO
     TIRES_DEMO = a.tires
+    global FUEL_ENTITY, ODO_ENTITY
+    FUEL_ENTITY, ODO_ENTITY = a.fuel_entity, a.odo_entity
     from playwright.sync_api import sync_playwright
 
     folder = Path(a.folder)
@@ -140,9 +166,10 @@ def main() -> None:
     img = next((folder / n for n in ("truck.png", "truck.jpg", "vehicle.png", "vehicle.jpg") if (folder / n).exists()), None)
     night = next((folder / n for n in ("truck-night.png", "vehicle-night.png") if (folder / n).exists()), img)
     OUT.mkdir(parents=True, exist_ok=True)
+    live = _env(a.env, a.url) if a.live_history else None
 
     def page_for(pw_page, dark, narrow):
-        html = (HARNESS.replace("__FIX__", json.dumps(fix)).replace("__DARK__", "true" if dark else "false")
+        html = (HARNESS.replace("__FIX__", json.dumps(fix)).replace("__LIVE__", "true" if live else "false").replace("__DARK__", "true" if dark else "false")
                 .replace("__NARROW__", "true" if narrow else "false").replace("__TAG__", tag))
 
         def route(r):
@@ -153,6 +180,11 @@ def main() -> None:
                 r.fulfill(body=night.read_bytes(), content_type="image/png")
             elif u.endswith("/truck.png") and img:
                 r.fulfill(body=img.read_bytes(), content_type="image/png")
+            elif live and "/api/history/period/" in u:
+                import urllib.request
+                q = u.split("/api/", 1)[1]
+                req = urllib.request.Request(live["url"] + "/api/" + q, headers={"Authorization": "Bearer " + live["token"]})
+                r.fulfill(body=urllib.request.urlopen(req, timeout=30).read(), content_type="application/json")
             elif u.startswith("http://garage.test/"):
                 r.fulfill(body=html, content_type="text/html")
             else:
@@ -192,6 +224,23 @@ def main() -> None:
             pg.screenshot(path=str(OUT / f"{nm}.png"))
             pg.evaluate("() => el.shadowRoot.querySelector('[data-act=close].x').click()")
             pg.wait_for_timeout(400)
+        tiles = fix["settings"].get("tiles") or []
+        want = range(len(tiles)) if "all" in a.tile else [int(x) for x in a.tile]
+        for i in want:
+            for dark in (False, True):
+                pg.evaluate("d => { el.toggleAttribute('dark', d); }", dark)
+                pg.evaluate("i => { const b = el.shadowRoot.querySelector('[data-act=tile][data-i=\"' + i + '\"]'); if (b) b.click(); else el._open({ kind: 'tile', i: i }); }", i)
+                pg.wait_for_timeout(2500 if live else 500)
+                nm = f"tile-{i}-{tiles[i]['kind']}{'-dark' if dark else ''}"
+                pg.screenshot(path=str(OUT / f"{nm}.png"))
+                segs = pg.evaluate("() => [...el.shadowRoot.querySelectorAll('[data-act=trange]')].map(b => b.dataset.r)")
+                for r_ in segs[1:] if not dark else []:
+                    pg.evaluate("r => el.shadowRoot.querySelector('[data-act=trange][data-r=\"' + r + '\"]').click()", r_)
+                    pg.wait_for_timeout(2500 if live else 500)
+                    pg.screenshot(path=str(OUT / f"{nm}-{r_}.png"))
+                pg.evaluate("() => el._close()")
+                pg.wait_for_timeout(350)
+            pg.evaluate("() => el.removeAttribute('dark')")
         shots.append(("sheets", errs, None))
         b.close()
     for name, errs, sw in shots:

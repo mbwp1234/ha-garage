@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.9.0';
+var VERSION = '0.10.0';
 var TAG = 'garage-panel-' + VERSION.replace(/\./g, '-');
 if (customElements.get(TAG)) return;
 
@@ -274,9 +274,32 @@ var CSS = [
 '.legend span{display:inline-flex;align-items:center;gap:6px}',
 '.toast{position:absolute;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:10px 10px 10px 18px;border-radius:24px;background:var(--ink);color:var(--card);font-weight:600;box-shadow:var(--shadow);z-index:5}',
 '.toast button{height:36px;padding:0 14px;border-radius:18px;background:color-mix(in srgb,var(--card) 18%,transparent);color:var(--card);font-weight:700}',
+/* tile sheets */
+'.tile{position:relative}.tile .tl{padding-right:16px}',
+'.tilebtn{position:absolute;inset:0;border-radius:inherit;z-index:1}',
+'.tilebtn:focus-visible{outline:2px solid var(--cav);outline-offset:2px}',
+'.tilebtn svg{position:absolute;top:18px;right:12px;color:var(--ink3)}',
+'.gchart{margin:0}.gchart svg{display:block;width:100%;height:auto;touch-action:pan-y;user-select:none;-webkit-user-select:none}',
+'.ploader{height:196px;border-radius:16px;background:var(--card2)}',
+'.rel{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 14px;border-radius:18px;background:var(--card2);text-align:left}',
+'.rel .nb{width:26px;height:26px;font-size:12px}.rel .stackn .nb{margin-left:-6px;box-shadow:0 0 0 2px var(--card2)}.rel .stackn .nb:first-child{margin-left:0}',
+'.rel .rt{display:flex;flex-direction:column;gap:2px;min-width:0}.rel .rt b{font-size:14px;font-weight:650}.rel .rt span{font-size:12px;font-weight:600;color:var(--ink3)}',
+'.rel > svg{margin-left:auto;color:var(--ink3);flex:none}',
+'.hlink{display:flex;align-items:center;justify-content:center;gap:6px;height:44px;width:100%;font-size:14px;font-weight:600;color:var(--cav)}',
+'.lamp{flex:none;width:28px;height:28px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 8px color-mix(in srgb,var(--ok) 18%,transparent)}.lamp.on{background:var(--over);box-shadow:0 0 0 8px color-mix(in srgb,var(--over) 20%,transparent)}',
+'.obars{display:flex;flex-direction:column;gap:14px}.obar{display:flex;flex-direction:column;gap:8px}',
+'.obar .ol{display:flex;justify-content:space-between;font-size:13px;font-weight:600}.obar .ol span:first-child{color:var(--ink2)}',
+'.obar .tr{position:relative;height:16px;border-radius:8px;background:var(--track);overflow:hidden}.obar .tr i{position:absolute;left:0;top:0;bottom:0;border-radius:8px}',
+'.okchip{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:16px;font-size:14px;font-weight:600;color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent);align-self:flex-start}',
+'.okchip.soon{color:var(--soonink);background:color-mix(in srgb,var(--soon) 16%,transparent)}',
+'.sheet .tbig{margin-top:0}.sheet .trows{margin-top:0}',
 ].join('\n');
 
 var I = {
+  chev: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+  gear: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="12" cy="18" r="2"/><path d="M6 8v8M12 8v8M18 8v4H6"/></svg>',
+  drop: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/></svg>',
+  pin: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>',
   tire: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="10" cy="10" r="8" stroke-width="1.8"/><circle cx="10" cy="10" r="3.2" stroke-width="1.6"/></svg>',
   down: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   menu: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
@@ -299,6 +322,10 @@ var I = {
 };
 
 var RANK = { over: 0, soon: 1, nolog: 2, ok: 3 };
+/* Every tile kind: its sheet title and icon. A kind without a _ts_<kind> sheet fails the tests. */
+var TT = { fuel: ['Fuel', I.fuel], economy: ['Economy', I.gauge], battery: ['Battery', I.batt], codes: ['Engine', I.engine],
+  trim: ['Fuel trim', I.trim], pace: ['Pace', I.odo], since_clear: ['Engine', I.flag], coolant: ['Coolant', I.temp],
+  trans: ['Transmission', I.gear], oil: ['Oil', I.drop], parked: ['Parked', I.pin] };
 var GROUPS = [['over', 'Overdue'], ['soon', 'Soon'], ['nolog', 'No record'], ['ok', 'Good']];
 
 function esc(s) {
@@ -429,6 +456,7 @@ class GaragePanel extends HTMLElement {
     this._tw = this.shadowRoot.getElementById('toastwrap');
     var self = this;
     this.shadowRoot.addEventListener('click', function (e) { self._click(e); });
+    this._bindScrub();
     if (window.ResizeObserver) new ResizeObserver(function () { self._layoutPills(); }).observe(this._root);
   }
 
@@ -457,6 +485,7 @@ class GaragePanel extends HTMLElement {
     this._render();
     this._loadImage();
     this._loadLastKnown();
+    this._loadPark();
   }
 
   async _loadImage() {
@@ -499,6 +528,18 @@ class GaragePanel extends HTMLElement {
       }, this);
       this._paintTiles();
     } catch (e) { /* tiles stay hatched */ }
+  }
+
+  async _loadPark() {
+    var v = this._data && this._data.vehicle;
+    var tiles = (this._data && this._data.settings && this._data.settings.tiles) || [];
+    if (!v || !v.battery_entity || !tiles.some(function (t) { return t.kind === 'parked'; })) { this._parkNow = null; return; }
+    try {
+      var h = await this._hist([v.battery_entity], 7);
+      var sp = this._park(h[v.battery_entity]);
+      this._parkNow = sp[sp.length - 1] || null;
+      this._paintTiles();
+    } catch (e) { /* the tile stays hatched */ }
   }
 
   _tileEntities() {
@@ -1006,6 +1047,7 @@ class GaragePanel extends HTMLElement {
       var el = self.shadowRoot.querySelector('[data-tile="' + i + '"]');
       if (!el) return;
       var html = self._tile(t);
+      if (TT[t.kind]) html += '<button class="tilebtn" data-act="tile" data-i="' + i + '" aria-label="' + esc(TT[t.kind][0]) + ' details">' + I.chev + '</button>';
       if (el._sig !== html) { el._sig = html; el.innerHTML = html; }
     });
   }
@@ -1045,7 +1087,7 @@ class GaragePanel extends HTMLElement {
         '<div class="mini" style="margin-top:6px">' + fills + ' fill-ups</div></div>';
     }
     if (t.kind === 'battery') {
-      var rest = (v.rest || []).map(function (x) { return x.v; });
+      var rest = (v.rest || []).filter(function (x) { return x.v < 13.0; }).map(function (x) { return x.v; });   // over 13 V is charging, never rest
       if (rest.length) {
         var lastV = rest[rest.length - 1];
         var lo = 11.8, hi = 13.2, W = 146, H = 46;
@@ -1114,20 +1156,705 @@ class GaragePanel extends HTMLElement {
         '<path d="M4 10H140" stroke="var(--track)" stroke-width="6" stroke-linecap="round"/><path d="M4 10H140" stroke="var(--ok)" stroke-width="6" stroke-linecap="round" stroke-dasharray="10 6" opacity=".7"/>' +
         '<circle cx="140" cy="10" r="6" fill="var(--card)" stroke="var(--ok)" stroke-width="3"/></svg></div>';
     }
-    if (t.kind === 'coolant') {
+    if (t.kind === 'coolant' || t.kind === 'trans') {
+      var cl = t.kind === 'coolant';
       var w = this._reading(t.entity);
-      if (!w) return miss(I.temp, 'Coolant');
-      var f = w.unit === '°C' ? w.v * 9 / 5 + 32 : w.v;
-      var frac = Math.max(0, Math.min(1, (f - 100) / 140));
-      var ang = Math.PI * (1 - frac);
-      var cx = 40 + 34 * Math.cos(ang), cy = 40 - 34 * Math.sin(ang);
-      return this._tl(I.temp, 'Coolant', w) + '<div class="num">' + Math.round(f) + '<small>°F</small></div><div class="gfx"><svg viewBox="0 0 80 46" width="100%" height="52" role="img" aria-label="Coolant ' + Math.round(f) + ' degrees">' +
-        '<path d="M6 40 A34 34 0 0 1 74 40" fill="none" stroke="var(--track)" stroke-width="7" stroke-linecap="round"/>' +
-        '<path d="M47.6 6.86 A34 34 0 0 1 70.6 25.25" fill="none" stroke="var(--ok)" stroke-width="7" stroke-linecap="round" opacity=".45"/>' +
-        '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="5" fill="var(--card)" stroke="var(--ink)" stroke-width="2.6"/></svg></div>';
+      var lbl = cl ? 'Coolant' : 'Trans', ic = cl ? I.temp : I.gear;
+      if (!w) return miss(ic, lbl, hs[t.entity] ? 'no reading' : 'not reporting yet');
+      var f = w.unit === '°F' ? w.v : w.v * 9 / 5 + 32;
+      return this._tl(ic, lbl, w) + '<div class="num">' + Math.round(f) + '<small>°F</small></div><div class="gfx">' + this._arc(f, cl ? [180, 210] : [160, 200], 230, lbl) + '</div>';
+    }
+    if (t.kind === 'oil') {
+      var osc = (v.schedule.items || []).find(function (x) { return x.id === 'oil'; });
+      var ost = osc ? this._item(osc.n) : null;
+      if (!ost || ost.status === 'nolog') return miss(I.drop, 'Oil', 'no oil change logged');
+      var iv = ost.interval || 5000, since = iv - ost.remaining;
+      var oc = t.entity ? this._reading(t.entity) : null;
+      var truck = oc ? (oc.unit === 'km' ? oc.v * 0.621371 : oc.v) : null;
+      var ob = function (mi, col) { return '<span style="display:block;position:relative;height:10px;border-radius:5px;background:var(--track);overflow:hidden">' + (mi == null ? '<i class="hatchbox" style="position:absolute;inset:0;height:auto;border-radius:5px"></i>' :
+        '<i style="position:absolute;left:0;top:0;bottom:0;width:' + Math.max(2, Math.min(100, mi / iv * 100)).toFixed(0) + '%;border-radius:5px;background:' + col + '"></i>') + '</span>'; };
+      var agree = truck == null ? 'truck not reporting' : Math.abs(truck - since) <= 150 ? 'log · truck agree' : 'off by ' + fmt(Math.abs(truck - since)) + ' mi';
+      return '<div class="tl">' + I.drop + 'Oil</div><div class="num"' + (ost.remaining < 0 ? ' style="color:var(--over)"' : '') + '>' + fmt(Math.abs(ost.remaining)) + '<small>' + (ost.remaining < 0 ? 'mi over' : 'mi left') + '</small></div><div class="gfx" style="display:flex;flex-direction:column;gap:6px">' +
+        ob(since, 'var(--cav)') + ob(truck, 'color-mix(in srgb,var(--cav) 35%,var(--track))') + '<div class="mini">' + esc(agree) + '</div></div>';
+    }
+    if (t.kind === 'parked') {
+      var pk = this._parkNow;
+      if (this._running()) return '<div class="tl">' + I.pin + 'Parked</div><div class="num">Driving</div><div class="gfx"><div class="mini">engine on</div></div>';
+      if (!pk) return miss(I.pin, 'Parked', v.battery_entity ? 'reading the week' : 'needs the dongle');
+      var hrs = (Date.now() - pk[1]) / 3600000;
+      return '<div class="tl">' + I.pin + 'Parked</div><div class="num">' + (pk[0] === 'home' ? 'Home' : 'Away') + '</div><div class="gfx">' +
+        '<svg viewBox="0 0 148 20" width="100%" height="20" aria-hidden="true"><rect x="1" y="6" width="146" height="8" rx="4" fill="var(--track)"/><rect x="1" y="6" width="' + Math.max(8, Math.min(146, hrs / 24 * 146)).toFixed(0) + '" height="8" rx="4" fill="' + (pk[0] === 'home' ? 'var(--cav)' : 'color-mix(in srgb,var(--cav) 35%,var(--track))') + '"/></svg>' +
+        '<div class="mini" style="margin-top:2px">' + esc(ago(new Date(pk[1]).toISOString())) + '</div></div>';
     }
     return '';
   }
+
+  /* A half-dial: 100–260 °F, the normal band green, the hot end red. */
+  _arc(f, ok, hot, label) {
+    var A = function (x) { var fr = Math.max(0, Math.min(1, (x - 100) / 160)), a = Math.PI * (1 - fr); return [40 + 34 * Math.cos(a), 40 - 34 * Math.sin(a)]; };
+    var arc = function (a, b) { var p = A(a), q = A(b); return 'M' + p[0].toFixed(2) + ' ' + p[1].toFixed(2) + ' A34 34 0 0 1 ' + q[0].toFixed(2) + ' ' + q[1].toFixed(2); };
+    var m = A(f);
+    return '<svg viewBox="0 0 80 46" width="100%" height="52" role="img" aria-label="' + esc(label) + ' ' + Math.round(f) + ' degrees">' +
+      '<path d="M6 40 A34 34 0 0 1 74 40" fill="none" stroke="var(--track)" stroke-width="7" stroke-linecap="round"/>' +
+      '<path d="' + arc(ok[0], ok[1]) + '" fill="none" stroke="var(--ok)" stroke-width="7" stroke-linecap="round" opacity=".45"/>' +
+      '<path d="' + arc(hot, 260) + '" fill="none" stroke="var(--over)" stroke-width="7" stroke-linecap="round" opacity=".45"/>' +
+      '<circle cx="' + m[0].toFixed(1) + '" cy="' + m[1].toFixed(1) + '" r="5" fill="var(--card)" stroke="var(--ink)" stroke-width="2.6"/></svg>';
+  }
+
+  /* ------------------------------------------------------------------ tile sheets
+     Every tile opens one: a big number, a chart you can scrub, a few rows, the schedule
+     item it bears on, and the sensor's own history in HA. A reading that is missing is
+     hatched, never drawn as a zero; a window still loading is a plain box, not a hatch. */
+
+  async _hist(ids, days) {
+    ids = ids.filter(Boolean);
+    if (!ids.length) return {};
+    this._hc = this._hc || {};
+    var key = ids.join(',') + '|' + days;
+    var c = this._hc[key];
+    if (c && Date.now() - c.at < 120000) return c.p;
+    var start = new Date(Date.now() - days * 86400000).toISOString();
+    var end = new Date().toISOString();
+    var p = this._hass.callApi('GET', 'history/period/' + start + '?filter_entity_id=' + ids.join(',') +
+      '&end_time=' + encodeURIComponent(end) + '&minimal_response&no_attributes').then(function (res) {
+      var out = {};
+      (res || []).forEach(function (s) {
+        if (!s || !s.length) return;
+        out[s[0].entity_id] = s.map(function (r) {
+          var v = parseFloat(r.state);
+          return [new Date(r.last_changed || r.last_updated).getTime(), isFinite(v) ? v : null, r.state];
+        });
+      });
+      return out;
+    });
+    this._hc[key] = { at: Date.now(), p: p };
+    p.catch(function () { /* the sheet says so */ });
+    return p;
+  }
+
+  /* History for the open sheet: null while it loads, then the map. */
+  _need(s, ids, days) {
+    ids = ids.filter(Boolean);
+    var key = ids.join(',') + '|' + days;
+    if (s.hk === key) return s.h;
+    if (s.loading === key) return null;
+    s.loading = key;
+    var self = this;
+    this._hist(ids, days).then(function (h) {
+      if (self._sheet !== s) return;
+      s.h = h; s.hk = key; s.loading = null; self._renderSheet(true);
+    }, function () {
+      if (self._sheet !== s) return;
+      s.h = {}; s.hk = key; s.loading = null; s.herr = true; self._renderSheet(true);
+    });
+    return null;
+  }
+
+  _range(s, opts, def) {
+    if (s.range == null) s.range = def;
+    var html = '<div class="seg" role="group" aria-label="Period">' + opts.map(function (o) {
+      return '<button data-act="trange" data-r="' + o[1] + '" aria-pressed="' + (String(s.range) === String(o[1])) + '">' + esc(o[0]) + '</button>';
+    }).join('') + '</div>';
+    return html;
+  }
+
+  _big(n, u, cls) {
+    return '<div class="tbig"><span class="n' + (cls ? ' ' + cls : '') + '">' + n + '</span><span class="u">' + esc(u || '') + '</span></div>';
+  }
+
+  _rows(rows) {
+    rows = rows.filter(Boolean);
+    if (!rows.length) return '';
+    return '<div class="trows">' + rows.map(function (r) { return '<div><span>' + esc(r[0]) + '</span><span>' + esc(r[1]) + '</span></div>'; }).join('') + '</div>';
+  }
+
+  /* The schedule item a reading bears on, by its id. */
+  _rel() {
+    var v = this._data.vehicle, ids = [].slice.call(arguments);
+    var sc = (v.schedule.items || []).find(function (x) { return ids.indexOf(x.id) >= 0; });
+    if (!sc) return '';
+    var st = this._item(sc.n);
+    if (!st) return '';
+    var sub = st.status === 'nolog' ? 'never logged' : st.remaining < 0 ? fmt(-st.remaining) + ' mi over' : 'in ' + fmt(st.remaining) + ' mi';
+    return '<button class="rel" data-act="item" data-n="' + sc.n + '"><span class="nb ' + st.status + '">' + sc.n + '</span><span class="rt"><b>' + esc(sc.short || sc.name) +
+      '</b><span>' + esc(sub) + '</span></span>' + I.chev + '</button>';
+  }
+
+  _hlink(id) {
+    if (!id || !this._hass.states[id]) return '';
+    return '<button class="hlink" data-act="moreinfo" data-e="' + esc(id) + '">Sensor history' + I.chev + '</button>';
+  }
+
+  _loading() { return '<div class="ploader" aria-label="Loading"></div>'; }
+  _nodata(cap) { return '<div><div class="hatchbox" style="height:120px"></div><div class="mini" style="margin-top:6px">' + esc(cap) + '</div></div>'; }
+
+  /* Split a history series into runs: a run ends at an unavailable state or a 45-minute gap.
+     Each run is one drive (the dongle only talks while the truck is awake). */
+  _runs(raw, conv) {
+    var runs = [], cur = [];
+    (raw || []).forEach(function (r) {
+      if (r[1] === null) { if (cur.length) runs.push(cur); cur = []; return; }
+      if (cur.length && r[0] - cur[cur.length - 1][0] > 45 * 60000) { runs.push(cur); cur = []; }
+      cur.push([r[0], conv ? conv(r[1]) : r[1]]);
+    });
+    if (cur.length) runs.push(cur);
+    return runs;
+  }
+
+  /* A month of drives is a month of slivers: one point per drive (its median) reads as a trend. */
+  _perDrive(runs, pick) {
+    return [runs.map(function (r) {
+      var vs = r.map(function (p) { return p[1]; }).sort(function (a, b) { return a - b; });
+      return [r[0][0], pick === 'max' ? vs[vs.length - 1] : vs[Math.floor(vs.length / 2)]];
+    })];
+  }
+
+  _unit(id) { var st = this._hass.states[id]; return st && st.attributes ? st.attributes.unit_of_measurement : null; }
+
+  /* A line chart in the tire chart's frame (350 x 196). Runs are drawn apart, never bridged.
+     o: {t0, t1, lo, hi, runs, others:[runs], col, bands:[{a,b,fill,label,lc}], rules:[{v,col,label,dash}],
+         marks:[{t,v,label}], ticks:[t], dots, xl:[a,b,c], fmt(t,v), aria} */
+  _lchart(o) {
+    var W = 350, H = 196, top = 14, bot = 168, x0 = 16, x1 = 334;
+    var span = (o.t1 - o.t0) || 1, lo = o.lo, hi = o.hi;
+    var X = function (t) { return x0 + (t - o.t0) / span * (x1 - x0); };
+    var Y = function (v) { return bot - (Math.max(lo, Math.min(hi, v)) - lo) / ((hi - lo) || 1) * (bot - top); };
+    var lab = 'fill="var(--ink3)" font-size="11" stroke="var(--card)" stroke-width="4" paint-order="stroke" stroke-linejoin="round"';
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(o.aria || '') + '">';
+    (o.bands || []).forEach(function (b) {
+      var ya = Y(b.b), yb = Y(b.a);
+      svg += '<rect x="' + x0 + '" y="' + ya.toFixed(1) + '" width="' + (x1 - x0) + '" height="' + Math.max(0, yb - ya).toFixed(1) + '" fill="' + b.fill + '"/>';
+      if (b.label) svg += '<text x="' + (x0 + 4) + '" y="' + (ya + 13).toFixed(1) + '" ' + lab.replace('var(--ink3)', b.lc || 'var(--ink3)') + '>' + esc(b.label) + '</text>';
+    });
+    (o.rules || []).forEach(function (r) {
+      var y = Y(r.v);
+      svg += '<line x1="' + x0 + '" y1="' + y.toFixed(1) + '" x2="' + x1 + '" y2="' + y.toFixed(1) + '" stroke="' + r.col + '" stroke-width="1.2" stroke-dasharray="' + (r.dash || '2 4') + '"/>';
+      if (r.label) svg += '<text x="' + (r.right ? x1 : x0) + '" y="' + (y - 6).toFixed(1) + '" ' + (r.right ? 'text-anchor="end" ' : '') + lab.replace('var(--ink3)', r.col) + '>' + esc(r.label) + '</text>';
+    });
+    var path = function (runs, attrs) {
+      return (runs || []).map(function (run) {
+        var pts = run.filter(function (p) { return p[0] >= o.t0 && p[0] <= o.t1; });
+        if (pts.length < 2) return '';
+        return '<polyline fill="none" ' + attrs + ' points="' + pts.map(function (p) { return X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1); }).join(' ') + '"/>';
+      }).join('');
+    };
+    (o.others || []).forEach(function (rs) { svg += path(rs, 'stroke="color-mix(in srgb,var(--ink3) 50%,transparent)" stroke-width="1.8" stroke-linejoin="round"'); });
+    var col = o.col || 'var(--cav)';
+    var all = [];
+    (o.runs || []).forEach(function (run) { run.forEach(function (p) { if (p[0] >= o.t0 && p[0] <= o.t1) all.push(p); }); });
+    if (o.dots) {
+      if (all.length > 1) svg += '<polyline fill="none" stroke="color-mix(in srgb,' + col + ' 40%,transparent)" stroke-width="1.6" points="' + all.map(function (p) { return X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1); }).join(' ') + '"/>';
+      all.forEach(function (p, i) { svg += '<circle cx="' + X(p[0]).toFixed(1) + '" cy="' + Y(p[1]).toFixed(1) + '" r="' + (i === all.length - 1 ? 6 : 4.5) + '" fill="' + col + '" stroke="var(--card)" stroke-width="2"/>'; });
+    } else {
+      svg += path(o.runs, 'stroke="' + col + '" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"');
+      var last = all[all.length - 1];
+      if (last) svg += '<circle cx="' + X(last[0]).toFixed(1) + '" cy="' + Y(last[1]).toFixed(1) + '" r="5" fill="' + col + '" stroke="var(--card)" stroke-width="2"/>';
+    }
+    (o.marks || []).forEach(function (m) {
+      if (m.t < o.t0 || m.t > o.t1) return;
+      svg += '<circle cx="' + X(m.t).toFixed(1) + '" cy="' + Y(m.v).toFixed(1) + '" r="5" fill="' + col + '" stroke="var(--card)" stroke-width="2"/>';
+    });
+    (o.ticks || []).forEach(function (t) {
+      if (t < o.t0 || t > o.t1) return;
+      svg += '<rect x="' + (X(t) - 1).toFixed(1) + '" y="172" width="2" height="7" rx="1" fill="var(--ink3)" opacity=".7"/>';
+    });
+    var xl = o.xl || [];
+    svg += '<text x="' + x0 + '" y="192" fill="var(--ink3)" font-size="11">' + esc(xl[0] || '') + '</text><text x="175" y="192" fill="var(--ink3)" font-size="11" text-anchor="middle">' + esc(xl[1] || '') +
+      '</text><text x="' + x1 + '" y="192" fill="var(--ink3)" font-size="11" text-anchor="end">' + esc(xl[2] || '') + '</text>';
+    svg += this._scrubG();
+    svg += '</svg>';
+    /* What a scrub reads: every drawn point, plus each mark with its own words. */
+    var pts = all.map(function (p) { return { x: X(p[0]), y: Y(p[1]), text: o.fmt(p[0], p[1]) }; });
+    (o.marks || []).forEach(function (m) { if (m.t >= o.t0 && m.t <= o.t1) pts.push({ x: X(m.t), y: Y(m.v), text: m.label, mark: true }); });
+    this._scrubPts = pts.sort(function (a, b) { return a.x - b.x; });
+    return '<figure class="gchart">' + svg + (o.legend || '') + '</figure>';
+  }
+
+  /* Bars in the same frame. bars: [{v, x (label), est, cur, text}] */
+  _bchart(bars, o) {
+    var W = 350, H = 196, top = 22, bot = 168, x0 = 16, x1 = 334;
+    var hi = o.hi || Math.max.apply(null, bars.map(function (b) { return b.v; }).concat([o.rule || 0])) * 1.15 || 1;
+    var Y = function (v) { return bot - v / hi * (bot - top); };
+    var n = bars.length, slot = (x1 - x0) / Math.max(1, n), bw = Math.min(40, slot * 0.72);
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(o.aria || '') + '">';
+    svg += '<line x1="' + x0 + '" y1="' + bot + '" x2="' + x1 + '" y2="' + bot + '" stroke="var(--track)"/>';
+    var pts = [];
+    var every = Math.ceil(n / 7);
+    bars.forEach(function (b, i) {
+      var cx = x0 + slot * (i + 0.5), y = Y(b.v);
+      var fill = b.cur ? 'var(--cav)' : 'color-mix(in srgb,var(--cav) 32%,var(--track))';
+      if (b.est) svg += '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(2, bot - y).toFixed(1) + '" rx="' + Math.min(8, bw / 3).toFixed(1) + '" fill="url(#gh)" stroke="' + (b.cur ? 'var(--cav)' : 'var(--ink3)') + '" stroke-width="1.2" stroke-dasharray="3 3"/>';
+      else svg += '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(2, bot - y).toFixed(1) + '" rx="' + Math.min(8, bw / 3).toFixed(1) + '" fill="' + fill + '"/>';
+      if (o.values) svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" fill="' + (b.cur ? 'var(--ink)' : 'var(--ink2)') + '" font-size="11" font-weight="' + (b.cur ? 700 : 600) + '" text-anchor="middle">' + esc(b.vt) + '</text>';
+      if (i % every === 0 || i === n - 1) svg += '<text x="' + cx.toFixed(1) + '" y="186" fill="var(--ink3)" font-size="11" text-anchor="middle">' + esc(b.x) + '</text>';
+      pts.push({ x: cx, y: y, text: b.text });
+    });
+    if (o.rule) {
+      var ry = Y(o.rule);
+      svg += '<line x1="' + x0 + '" y1="' + ry.toFixed(1) + '" x2="' + x1 + '" y2="' + ry.toFixed(1) + '" stroke="var(--cav)" stroke-width="1.2" stroke-dasharray="4 4"/>' +
+        '<text x="' + x1 + '" y="' + (ry - 6).toFixed(1) + '" fill="var(--ink3)" font-size="11" text-anchor="end" stroke="var(--card)" stroke-width="4" paint-order="stroke">' + esc(o.ruleLabel || '') + '</text>';
+    }
+    svg += '<defs><pattern id="gh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="none"/><rect width="2.5" height="7" fill="var(--hatch)"/></pattern></defs>';
+    svg += this._scrubG() + '</svg>';
+    this._scrubPts = pts;
+    return '<figure class="gchart">' + svg + '</figure>';
+  }
+
+  _scrubG() {
+    return '<g class="scrub" visibility="hidden" pointer-events="none"><line y1="14" y2="168" stroke="var(--ink)" stroke-width="1" stroke-dasharray="2 3"/>' +
+      '<circle r="5" fill="var(--ink)" stroke="var(--card)" stroke-width="2"/><rect y="0" height="24" rx="12" fill="var(--ink)"/>' +
+      '<text y="16" fill="var(--card)" font-size="12" font-weight="600" text-anchor="middle"></text></g>';
+  }
+
+  /* Hold and slide (or hover) to read a chart. A touch is a scroll until it moves sideways. */
+  _bindScrub() {
+    var self = this, root = this.shadowRoot, g = null;
+    var svgOf = function (e) { var t = e.target; return t && t.closest ? t.closest('.gchart svg') : null; };
+    var show = function (svg, clientX) {
+      var pts = self._scrubPts;
+      if (!pts || !pts.length) return;
+      var r = svg.getBoundingClientRect();
+      var x = (clientX - r.left) / r.width * 350;
+      var best = pts[0];
+      pts.forEach(function (p) { if (Math.abs(p.x - x) < Math.abs(best.x - x)) best = p; });
+      var sg = svg.querySelector('.scrub');
+      if (!sg) return;
+      var line = sg.querySelector('line'), dot = sg.querySelector('circle'), pill = sg.querySelector('rect'), txt = sg.querySelector('text');
+      line.setAttribute('x1', best.x); line.setAttribute('x2', best.x);
+      dot.setAttribute('cx', best.x); dot.setAttribute('cy', best.y);
+      txt.textContent = best.text;
+      var w = Math.max(60, best.text.length * 6.6 + 22);
+      var cx = Math.max(w / 2, Math.min(350 - w / 2, best.x));
+      pill.setAttribute('x', (cx - w / 2).toFixed(1)); pill.setAttribute('width', w.toFixed(1));
+      txt.setAttribute('x', cx.toFixed(1));
+      sg.setAttribute('visibility', 'visible');
+    };
+    var hide = function (svg) { var sg = svg && svg.querySelector('.scrub'); if (sg) sg.setAttribute('visibility', 'hidden'); };
+    root.addEventListener('pointerdown', function (e) {
+      var svg = svgOf(e);
+      if (!svg) return;
+      g = { svg: svg, id: e.pointerId, x: e.clientX, y: e.clientY, on: e.pointerType === 'mouse' };
+      if (g.on) show(svg, e.clientX);
+    });
+    root.addEventListener('pointermove', function (e) {
+      if (!g || e.pointerId !== g.id) {
+        var hs = e.pointerType === 'mouse' ? svgOf(e) : null;
+        if (hs) show(hs, e.clientX);
+        return;
+      }
+      var dx = Math.abs(e.clientX - g.x), dy = Math.abs(e.clientY - g.y);
+      if (!g.on) {
+        if (dy > 10 && dy >= dx) { g = null; return; }       // a scroll: let it go
+        if (dx > 10 && dx > dy) { g.on = true; try { g.svg.setPointerCapture(e.pointerId); } catch (x) { /* fine */ } }
+        else return;
+      }
+      show(g.svg, e.clientX);
+    });
+    var end = function (e) { if (g && e.pointerId === g.id) g = null; };
+    root.addEventListener('pointerup', end);
+    root.addEventListener('pointercancel', function (e) { if (g && e.pointerId === g.id) { hide(g.svg); g = null; } });
+    root.addEventListener('pointerout', function (e) { if (e.pointerType === 'mouse') { var s = svgOf(e); if (s && !s.contains(e.relatedTarget)) hide(s); } });
+  }
+
+  _tlabel(ms, days) {
+    var d = new Date(ms);
+    if (days <= 2) return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
+  _xl(t0, t1, days) {
+    var self = this;
+    return [this._tlabel(t0, days), this._tlabel((t0 + t1) / 2, days), days > 2 && Date.now() - t1 < 3600000 ? 'Today' : self._tlabel(t1, days)];
+  }
+
+  _tileSheet(s) {
+    var tiles = (this._data.settings && this._data.settings.tiles) || [];
+    var t = tiles[s.i];
+    if (!t) return this._sheetHead('Gone');
+    var hd = TT[t.kind] || [t.kind, I.gauge];
+    var fn = this['_ts_' + t.kind];
+    this._scrubPts = null;
+    return this._sheetHead(hd[0], '<span class="ico">' + hd[1] + '</span>') + (fn ? fn.call(this, t, s) : '');
+  }
+
+  _ts_fuel(t, s) {
+    var v = this._data.vehicle, e = v.economy || {}, tank = v.tank_l;
+    var days = +(s.range || 30);
+    var html = this._range(s, [['Week', 7], ['Month', 30], ['3 mo', 90]], 30);
+    days = +s.range;
+    var r = v.fuel_entity ? this._reading(v.fuel_entity) : null;
+    if (!r && e.litres != null) r = { v: e.litres };
+    var mpg = e.mpg || (this._data.settings || {}).mpg;
+    var toL = this._unit(v.fuel_entity) === 'gal' ? 3.785411784 : 1;
+    if (r && tank) {
+      var gal = r.v * toL / 3.785411784;
+      html += this._big(String(Math.round(r.v * toL / tank * 100)), '%' + (mpg ? ' · ' + (e.mpg ? '' : '≈ ') + fmt(Math.round(gal * mpg / 10) * 10) + ' mi' : ''));
+    } else html += this._big('—', 'no tank reading');
+    var h = this._need(s, [v.fuel_entity], days);
+    var used = null;
+    if (h === null) html += this._loading();
+    else {
+      var t1 = Date.now(), t0 = t1 - days * 86400000;
+      var runs = this._runs(h[v.fuel_entity], function (x) { return tank ? x * toL / tank * 100 : x; });
+      /* The tank holds its level while parked: one line through every reading, out to now. */
+      var level = [].concat.apply([], runs);
+      if (level.length) level.push([t1, level[level.length - 1][1]]);
+      if (!runs.length || !tank) html += this._nodata(s.herr ? 'History did not load.' : 'No tank readings in this window.');
+      else {
+        var lowPct = mpg ? Math.min(60, 30 / mpg * 3.785411784 / tank * 100) : null;
+        var marks = (v.refuels || []).filter(function (f) { return f.at; }).map(function (f) {
+          return { t: new Date(f.at).getTime(), v: f.after * toL / tank * 100, label: dmonth(f.at.slice(0, 10)) + ' · filled ' + ((f.after - f.before) * toL / 3.785411784).toFixed(1) + ' gal' };
+        });
+        var self = this;
+        html += this._lchart({ t0: t0, t1: t1, lo: 0, hi: 100, runs: [level], marks: marks, ticks: runs.map(function (x) { return x[0][0]; }),
+          bands: lowPct ? [{ a: 0, b: lowPct, fill: 'color-mix(in srgb,var(--soon) 16%,transparent)' }] : [],
+          rules: lowPct ? [{ v: lowPct, col: 'var(--soonink)', label: 'under 30 mi', right: true, dash: '1 0' }] : [],
+          xl: this._xl(t0, t1, days), aria: 'Tank level, last ' + days + ' days',
+          fmt: function (tm, x) { return self._tlabel(tm, days) + ' · ' + Math.round(x) + '%'; } });
+        /* Fuel burned: every drop, no rises. Spread over the days the window actually covers. */
+        var drop = 0, first = null;
+        runs.forEach(function (run) { run.forEach(function (p, i) { if (first === null) first = p[0]; if (i && p[1] < run[i - 1][1]) drop += run[i - 1][1] - p[1]; }); });
+        var spanD = first ? (t1 - first) / 86400000 : 0;
+        if (spanD >= 3) used = drop / 100 * tank / 3.785411784 / spanD * 7;
+      }
+    }
+    var lastF = (v.refuels || []).slice(-1)[0];
+    html += this._rows([
+      r && tank ? ['In the tank', (r.v * toL / 3.785411784).toFixed(1) + ' gal'] : null,
+      ['Last fill-up', lastF ? dmonth(lastF.at.slice(0, 10)) : 'none seen yet'],
+      used != null ? ['Used per week', used.toFixed(1) + ' gal'] : null
+    ]);
+    return html + this._hlink(v.fuel_entity);
+  }
+
+  _ts_economy(t, s) {
+    var v = this._data.vehicle, e = v.economy || {}, mpgSet = (this._data.settings || {}).mpg;
+    var tanks = e.tanks || [];
+    var html = this._big(e.mpg == null ? '—' : e.mpg.toFixed(1), e.mpg == null ? 'mpg · learning' : 'mpg');
+    if (!tanks.length) {
+      var fills = (v.refuels || []).length;
+      html += this._nodata('Learning · ' + fills + ' fill-up' + (fills === 1 ? '' : 's') + '. A tank counts once a quarter of it is used between two fill-ups.');
+    } else {
+      var bars = tanks.slice(-8).map(function (x, i, a) {
+        return { v: x.mpg, vt: x.mpg.toFixed(1), x: dmonth(x.at.slice(0, 10)), cur: i === a.length - 1, text: dmonth(x.at.slice(0, 10)) + ' · ' + x.mpg.toFixed(1) + ' mpg · ' + fmt(x.miles) + ' mi' };
+      });
+      html += this._bchart(bars, { values: true, rule: mpgSet, ruleLabel: mpgSet ? 'assumed ' + mpgSet : '', aria: 'Miles per gallon for each measured tank' });
+      var best = tanks.reduce(function (a, x) { return x.mpg > a.mpg ? x : a; });
+      html += this._rows([['Best tank', best.mpg.toFixed(1) + ' mpg'], ['Tanks measured', String(tanks.length)]]);
+    }
+    var ti = v.tires || {};
+    if (ti.now && Object.keys(ti.now).length) {
+      var lows = Object.keys(ti.now).map(function (p) { return ti.now[p] && ti.now[p].psi; }).filter(function (x) { return x != null; });
+      html += '<button class="rel" data-act="tire" data-pos="fl"><span class="ico" style="width:26px;height:26px;border-radius:50%">' + I.tire + '</span><span class="rt"><b>Tires</b><span>' +
+        (lows.length ? 'lowest ' + Math.round(Math.min.apply(null, lows)) + ' psi' : 'no reading') + '</span></span>' + I.chev + '</button>';
+    }
+    return html + this._hlink(v.fuel_entity);
+  }
+
+  _ts_battery(t, s) {
+    var v = this._data.vehicle, be = v.battery_entity;
+    var html = be ? this._range(s, [['At rest', 'rest'], ['Last drive', 'drive']], 'rest') : '';
+    var rest = (v.rest || []).filter(function (x) { return x.v < 13.0; }).map(function (x) { return [new Date(x.at).getTime(), x.v]; });
+    var last = rest[rest.length - 1];
+    html += this._big(last ? last[1].toFixed(1) : '—', last ? 'V at rest' : 'no rest reading yet');
+    var h = be ? this._need(s, [be], 3) : {};
+    var runs = h ? this._runs(h[be]) : [];
+    var drive = null;
+    for (var i = runs.length - 1; i >= 0 && !drive; i--) if (runs[i].some(function (p) { return p[1] >= 13.0; })) drive = runs[i];
+    var self = this;
+    if (s.range === 'drive') {
+      if (h === null) html += this._loading();
+      else if (!drive) html += this._nodata('No drive in the last 3 days.');
+      else {
+        var d0 = drive[0][0], d1 = drive[drive.length - 1][0];
+        html += this._lchart({ t0: d0, t1: d1, lo: 11.5, hi: 15, runs: [drive], xl: this._xl(d0, d1, 1),
+          bands: [{ a: 13.5, b: 14.8, fill: 'color-mix(in srgb,var(--ok) 16%,transparent)', label: 'charging', lc: 'var(--ok)' }],
+          aria: 'Voltage through the last drive', fmt: function (tm, x) { return self._tlabel(tm, 1) + ' · ' + x.toFixed(2) + ' V'; } });
+      }
+    } else if (!rest.length) html += this._nodata('The first reading comes when the truck has been parked a while.');
+    else {
+      var t0 = Math.min(rest[0][0], Date.now() - 7 * 86400000), t1 = Date.now();
+      var dd = (t1 - t0) / 86400000;
+      html += this._lchart({ t0: t0, t1: t1, lo: 11.6, hi: 13.2, runs: [rest], dots: true, xl: this._xl(t0, t1, dd),
+        bands: [{ a: 12.4, b: 12.8, fill: 'color-mix(in srgb,var(--ok) 16%,transparent)', label: 'healthy 12.4–12.8', lc: 'var(--ok)' }],
+        rules: [{ v: 12.2, col: 'var(--over)', label: 'alert 12.2' }],
+        aria: 'Resting voltage after each drive', fmt: function (tm, x) { return self._tlabel(tm, dd) + ' · ' + x.toFixed(2) + ' V'; } });
+    }
+    var month = rest.filter(function (p) { return p[0] > Date.now() - 30 * 86400000; });
+    var chg = drive ? drive.filter(function (p) { return p[1] >= 13.0; }).map(function (p) { return p[1]; }).sort() : [];
+    html += this._rows([
+      month.length ? ['Lowest this month', Math.min.apply(null, month.map(function (p) { return p[1]; })).toFixed(1) + ' V'] : null,
+      chg.length ? ['Charging', chg[Math.floor(chg.length / 2)].toFixed(1) + ' V'] : null
+    ]);
+    return html + this._rel('serpentine_belt', 'belt') + this._hlink(be);
+  }
+
+  _ts_codes(t, s) {
+    var hs = this._hass.states;
+    var mil = this._reading(t.mil), cnt = this._reading(t.count), since = t.since ? this._reading(t.since) : null, wu = t.warmups ? this._reading(t.warmups) : null;
+    var on = mil && mil.v >= 1;
+    var html = '<div class="tbig" style="align-items:center;gap:16px">' + (mil ? '<span class="lamp' + (on ? ' on' : '') + '"></span>' : '') +
+      '<span class="n" style="color:' + (mil ? (on ? 'var(--over)' : 'var(--ok)') : 'var(--ink3)') + '">' + (mil ? (on ? 'On' : 'Clear') : '—') + '</span>' + (mil ? '' : '<span class="u">not reporting</span>') + '</div>';
+    if (!hs[t.mil]) html += this._nodata('The check-engine reading has not reached Home Assistant yet.');
+    else {
+      var h = this._need(s, [t.mil], 90);
+      if (h === null) html += this._loading();
+      else {
+        var t1 = Date.now(), t0 = t1 - 90 * 86400000, raw = h[t.mil] || [];
+        var X = function (tm) { return 16 + (tm - t0) / (t1 - t0) * 318; };
+        var svg = '<svg viewBox="0 0 350 64" role="img" aria-label="Check-engine light, last 90 days"><defs><pattern id="gh2" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.5" height="7" fill="var(--hatch)"/></pattern></defs>' +
+          '<rect x="16" y="8" width="318" height="26" rx="8" fill="url(#gh2)"/>';
+        raw.forEach(function (r, i) {
+          if (r[1] === null) return;
+          var a = Math.max(t0, r[0]), b = i + 1 < raw.length ? raw[i + 1][0] : t1;
+          svg += '<rect x="' + X(a).toFixed(1) + '" y="8" width="' + Math.max(1, X(b) - X(a)).toFixed(1) + '" height="26" fill="' + (r[1] >= 1 ? 'var(--over)' : 'color-mix(in srgb,var(--ok) 35%,transparent)') + '"/>';
+        });
+        svg += '<text x="16" y="54" fill="var(--ink3)" font-size="11">' + esc(this._tlabel(t0, 90)) + '</text><text x="334" y="54" fill="var(--ink3)" font-size="11" text-anchor="end">Today</text></svg>';
+        html += '<figure class="gchart"><figcaption class="eyebrow" style="margin-bottom:8px">Check-engine light · 90 days</figcaption>' + svg + '</figure>';
+      }
+    }
+    var sinceMi = since ? (since.unit === 'km' ? since.v * 0.621371 : since.v) : null;
+    html += this._rows([
+      cnt ? ['Stored codes', Math.round(cnt.v) ? String(Math.round(cnt.v)) : 'None'] : null,
+      sinceMi != null ? ['Since cleared', fmt(sinceMi) + ' mi'] : null,
+      wu ? ['Warm-ups since cleared', fmt(wu.v)] : null
+    ]);
+    return html + this._rel('spark_plugs', 'plugs') + this._hlink(hs[t.mil] ? t.mil : t.since);
+  }
+
+  _ts_trim(t, s) {
+    var ents = (t.entities || []).filter(Boolean);
+    var html = this._range(s, [['Week', 7], ['Month', 30], ['3 mo', 90]], 30);
+    var days = +s.range;
+    var rs = ents.map(this._reading, this);
+    var far = null;
+    rs.forEach(function (x, i) { if (x && (!far || Math.abs(x.v) > Math.abs(far.v))) far = { v: x.v, i: i }; });
+    html += this._big(far ? (far.v < 0 ? '−' : '+') + Math.abs(Math.round(far.v)) : '—', far ? '% · bank ' + (far.i + 1) : 'no reading');
+    var h = this._need(s, ents, days);
+    var worst = null;
+    if (h === null) html += this._loading();
+    else {
+      var t1 = Date.now(), t0 = t1 - days * 86400000;
+      var self = this;
+      var all = ents.map(function (id) { return self._runs(h[id]); });
+      if (!all.length || !all[0].length) html += this._nodata(s.herr ? 'History did not load.' : 'No trim readings in this window.');
+      else {
+        var vals = [];
+        all.forEach(function (runs) { runs.forEach(function (r) { r.forEach(function (p) { if (p[0] >= t0) vals.push(p[1]); }); }); });
+        worst = vals.reduce(function (a, x) { return a === null || Math.abs(x) > Math.abs(a) ? x : a; }, null);
+        var lo = Math.min(-15, Math.min.apply(null, vals) - 2), hi = Math.max(15, Math.max.apply(null, vals) + 2);
+        var drv = days > 2;
+        html += this._lchart({ t0: t0, t1: t1, lo: lo, hi: hi, runs: drv ? this._perDrive(all[0]) : all[0], dots: drv,
+          others: all.slice(1).map(function (r) { return drv ? self._perDrive(r) : r; }), ticks: all[0].map(function (x) { return x[0][0]; }),
+          bands: [{ a: -10, b: 10, fill: 'color-mix(in srgb,var(--ok) 14%,transparent)' }],
+          rules: [{ v: 0, col: 'var(--ink3)', dash: '1 0' }, { v: 12, col: 'var(--over)', label: '+12 alert' }, { v: -12, col: 'var(--over)', label: '−12 alert' }],
+          xl: this._xl(t0, t1, days), aria: 'Long-term fuel trim, last ' + days + ' days',
+          legend: all.length > 1 ? '<figcaption class="tleg"><span><i style="background:var(--cav)"></i>Bank 1</span><span><i style="background:color-mix(in srgb,var(--ink3) 50%,transparent)"></i>Bank 2</span></figcaption>' : '',
+          fmt: function (tm, x) { return self._tlabel(tm, days) + (drv ? ' drive' : '') + ' · ' + (x < 0 ? '−' : '+') + Math.abs(x).toFixed(1) + '%'; } });
+      }
+    }
+    var other = far && rs.length > 1 ? rs[far.i ? 0 : 1] : null;
+    var sg = function (x) { return (x < 0 ? '−' : '+') + Math.abs(Math.round(x)) + '%'; };
+    html += this._rows([
+      other ? ['Bank ' + (far.i ? 1 : 2), sg(other.v)] : null,
+      worst !== null ? ['Furthest in ' + (days === 7 ? 'a week' : days === 30 ? 'a month' : '3 months'), sg(worst)] : null
+    ]);
+    return html + this._rel('intake_filter', 'intake') + this._hlink(ents[0]);
+  }
+
+  /* Miles per month, from the odometer readings we have (log visits + the live odometer).
+     Between two readings the miles are spread evenly, and a month that rests on that
+     spreading is drawn dashed: an estimate is never drawn as a measurement. */
+  _ts_pace(t, s) {
+    var v = this._data.vehicle;
+    var html = this._range(s, [['Year', 'y'], ['All', 'all']], 'y');
+    html += this._big(v.pace ? fmt(v.pace) : '—', 'mi a day');
+    var pts = (v.points || []).map(function (p) { return [pd(p[0]).getTime(), +p[1]]; }).filter(function (p) { return isFinite(p[0]) && p[1] > 0; });
+    if (v.odometer != null) pts.push([Date.now(), v.odometer]);
+    pts.sort(function (a, b) { return a[0] - b[0]; });
+    pts = pts.filter(function (p, i) { return !i || p[1] >= pts[i - 1][1]; });
+    var f = function (tm) {
+      if (tm <= pts[0][0]) return pts[0][1];
+      for (var i = 1; i < pts.length; i++) if (tm <= pts[i][0]) { var a = pts[i - 1], b = pts[i]; return a[1] + (b[1] - a[1]) * (tm - a[0]) / ((b[0] - a[0]) || 1); }
+      return pts[pts.length - 1][1];
+    };
+    var near = function (tm) { return pts.some(function (p) { return Math.abs(p[0] - tm) < 10 * 86400000; }); };
+    var now = new Date(), bars = [];
+    if (pts.length >= 2) {
+      var first = pts[0][0];
+      if (s.range === 'all') {
+        for (var y = new Date(first).getFullYear(); y <= now.getFullYear(); y++) {
+          var a = Math.max(first, new Date(y, 0, 1).getTime()), b = Math.min(Date.now(), new Date(y + 1, 0, 1).getTime());
+          var mi = f(b) - f(a);
+          bars.push({ v: mi, x: '’' + String(y).slice(2), cur: y === now.getFullYear(), est: !(near(a) && near(b)), text: y + ' · ' + fmt(mi) + ' mi' + (a > new Date(y, 0, 1).getTime() ? ' (from first record)' : '') });
+        }
+      } else {
+        for (var m = 11; m >= 0; m--) {
+          var ms = new Date(now.getFullYear(), now.getMonth() - m, 1), me = new Date(now.getFullYear(), now.getMonth() - m + 1, 1);
+          if (me.getTime() <= first) continue;
+          var a2 = Math.max(first, ms.getTime()), b2 = Math.min(Date.now(), me.getTime());
+          var mi2 = f(b2) - f(a2);
+          var lab = ms.toLocaleDateString('en-US', { month: 'short' });
+          bars.push({ v: mi2, x: lab, cur: m === 0, est: !(near(a2) && near(b2)), text: lab + (m === 0 ? ' so far' : '') + ' · ' + fmt(mi2) + ' mi' + (near(a2) && near(b2) ? '' : ' (est.)') });
+        }
+      }
+    }
+    if (bars.length) {
+      var past = bars.filter(function (b) { return !b.cur; });
+      var avg = past.length ? past.reduce(function (x, b) { return x + b.v; }, 0) / past.length : null;
+      html += this._bchart(bars, { rule: avg, ruleLabel: avg ? 'avg ' + fmt(avg) + (s.range === 'all' ? ' / yr' : ' / mo') : '', aria: s.range === 'all' ? 'Miles each year' : 'Miles each month, last 12 months' });
+    } else html += this._nodata('Pace needs two odometer readings.');
+    var rows = [];
+    if (pts.length >= 2) {
+      var j1 = new Date(now.getFullYear(), 0, 1).getTime();
+      if (pts[0][0] <= j1) rows.push(['This year', (near(j1) ? '' : '≈ ') + fmt(f(Date.now()) - f(j1)) + ' mi']);
+      if (v.pace && v.odometer != null) {
+        var goal = Math.ceil((v.odometer + 1) / 50000) * 50000;
+        var when = new Date(Date.now() + (goal - v.odometer) / v.pace * 86400000);
+        rows.push([fmt(goal) + ' mi', '≈ ' + when.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })]);
+      }
+    }
+    html += this._rows(rows);
+    /* The next stop: the soonest item not yet overdue, and whatever falls due with it. */
+    var due = this._items().filter(function (i) { return i.status !== 'over' && i.status !== 'nolog' && i.remaining != null; }).sort(function (a, b) { return a.remaining - b.remaining; });
+    if (due.length) {
+      var with1 = due.filter(function (i) { return i.remaining - due[0].remaining <= 1000; }).slice(0, 3);
+      var dd = v.pace ? Math.round(due[0].remaining / v.pace) : null;
+      html += '<button class="rel" data-act="item" data-n="' + due[0].n + '"><span class="stackn" style="margin:0">' + with1.map(function (i) { return '<span class="nb ' + i.status + '">' + i.n + '</span>'; }).join('') +
+        '</span><span class="rt"><b>Next stop</b><span>' + fmt(due[0].remaining) + ' mi' + (dd != null ? ' · about ' + dd + ' day' + (dd === 1 ? '' : 's') : '') + '</span></span>' + I.chev + '</button>';
+    }
+    return html + this._hlink(v.odometer_entity);
+  }
+
+  /* Coolant and transmission: a temperature through the last drive or across a month. */
+  _tempSheet(t, s, c) {
+    var id = t.entity, unit = this._unit(id);
+    var toF = function (x) { return unit === '°F' ? x : x * 9 / 5 + 32; };
+    var html = id && this._hass.states[id] ? this._range(s, [['Last drive', 'drive'], ['Month', 30]], 'drive') : '';
+    var r = id ? this._reading(id) : null;
+    html += this._big(r ? String(Math.round(toF(r.v))) : '—', r ? '°F' + (c.word ? ' ' + c.word : '') + (r.live ? '' : ' · ' + ago(r.at)) : 'not reporting yet');
+    if (!id || !this._hass.states[id]) return html + this._nodata('This reading has not reached Home Assistant yet. It is on the dongle’s list and appears after a drive.') + this._rel(c.rel);
+    var h = this._need(s, [id], 30);
+    var runs = h ? this._runs(h[id], toF) : [];
+    var lastRun = runs.filter(function (x) { return x.length > 1; }).slice(-1)[0];
+    var self = this;
+    var o = { lo: 40, hi: Math.max(c.hot + 15, 250), bands: [{ a: c.band[0], b: c.band[1], fill: 'color-mix(in srgb,var(--ok) 14%,transparent)', label: 'normal ' + c.band[0] + '–' + c.band[1], lc: 'var(--ok)' }],
+      rules: [{ v: c.hot, col: 'var(--over)', label: 'hot ' + c.hot }] };
+    if (h === null) html += this._loading();
+    else if (s.range === 'drive') {
+      if (!lastRun) html += this._nodata('No drive in the last month.');
+      else {
+        var d0 = lastRun[0][0], d1 = lastRun[lastRun.length - 1][0];
+        o.t0 = d0; o.t1 = d1; o.runs = [lastRun]; o.xl = this._xl(d0, d1, 1); o.aria = c.name + ' through the last drive';
+        o.fmt = function (tm, x) { return self._tlabel(tm, 1) + ' · ' + Math.round(x) + '°F'; };
+        html += this._lchart(o);
+      }
+    } else if (!runs.length) html += this._nodata('No readings this month.');
+    else {
+      var t1 = Date.now(), t0 = t1 - 30 * 86400000;
+      o.t0 = t0; o.t1 = t1; o.runs = this._perDrive(runs, 'max'); o.dots = true; o.ticks = runs.map(function (x) { return x[0][0]; }); o.xl = this._xl(t0, t1, 30); o.aria = c.name + ', last month';
+      o.fmt = function (tm, x) { return self._tlabel(tm, 30) + ' drive · peak ' + Math.round(x) + '°F'; };
+      html += this._lchart(o);
+    }
+    var mx = function (rs) { var m = null; rs.forEach(function (x) { x.forEach(function (p) { if (m === null || p[1] > m) m = p[1]; }); }); return m; };
+    var rows = [];
+    if (c.warm && lastRun && lastRun[0][1] < 140) {
+      var hit = lastRun.find(function (p) { return p[1] >= c.warm; });
+      if (hit) rows.push(['Warm-up', Math.max(1, Math.round((hit[0] - lastRun[0][0]) / 60000)) + ' min']);
+    } else if (!c.warm && lastRun) rows.push(['Peak this drive', Math.round(mx([lastRun])) + '°F']);
+    if (runs.length) rows.push(['Hottest this month', Math.round(mx(runs)) + '°F']);
+    html += this._rows(rows);
+    return html + this._rel(c.rel) + this._hlink(id);
+  }
+  _ts_coolant(t, s) { return this._tempSheet(t, s, { name: 'Coolant temperature', band: [180, 210], hot: 230, warm: 176, rel: 'coolant' }); }
+  _ts_trans(t, s) { return this._tempSheet(t, s, { name: 'Transmission fluid temperature', band: [160, 200], hot: 230, word: 'fluid', rel: 'atf' }); }
+
+  /* The Garage log and the truck's own oil reminder, side by side. They should agree; when
+     they do not, one of them was not reset (or not logged) at the last change. */
+  _ts_oil(t, s) {
+    var v = this._data.vehicle;
+    var sc = (v.schedule.items || []).find(function (x) { return x.id === 'oil'; });
+    var st = sc ? this._item(sc.n) : null;
+    var iv = st && st.interval;
+    var since = st && st.status !== 'nolog' && iv ? iv - st.remaining : null;
+    var c = t.entity ? this._reading(t.entity) : null;
+    var truck = c ? (c.unit === 'km' ? c.v * 0.621371 : c.v) : null;
+    var html = st && st.status !== 'nolog' ? this._big(fmt(Math.abs(st.remaining)), st.remaining < 0 ? 'mi over' : 'mi to change', st.remaining < 0 ? 'flat' : '') : this._big('—', 'no oil change logged');
+    var bar = function (label, mi, col) {
+      return '<div class="obar"><div class="ol"><span>' + esc(label) + '</span><span>' + (mi == null ? '—' : fmt(mi) + ' mi') + '</span></div><div class="tr">' +
+        (mi == null ? '<i class="hatchbox" style="width:100%;height:100%;border-radius:8px"></i>' : '<i style="width:' + Math.max(2, Math.min(100, mi / (iv || 5000) * 100)).toFixed(1) + '%;background:' + col + '"></i>') + '</div></div>';
+    };
+    html += '<div class="obars">' + bar('Garage log', since, 'var(--cav)') + bar('Truck’s reminder', truck, 'color-mix(in srgb,var(--cav) 32%,var(--track))') +
+      '<div class="ol mini" style="display:flex;justify-content:space-between"><span>' + esc(st && st.last_date ? dmonth(st.last_date) + ' · ' + fmt(st.last_odometer) : '') + '</span><span>' + (iv ? fmt(iv) : '') + '</span></div></div>';
+    if (since != null && truck != null) {
+      var diff = Math.round(Math.abs(since - truck));
+      html += diff <= 150 ? '<div class="okchip">' + I.check + 'They agree</div>' : '<div class="okchip soon">Off by ' + fmt(diff) + ' mi</div>';
+    } else if (truck == null) html += '<div class="mini">The truck’s reminder has not reached Home Assistant yet.</div>';
+    /* Miles between changes, from the log. */
+    var hist = ((st && st.history) || []).filter(function (e) { return e.odometer != null; });
+    var bars = [];
+    for (var i = 1; i < hist.length; i++) {
+      var mi = hist[i].odometer - hist[i - 1].odometer;
+      if (mi > 0) bars.push({ v: mi, x: '’' + String(hist[i].date || '').slice(2, 4), text: dmonth(hist[i].date) + ' · ' + fmt(mi) + ' mi' });
+    }
+    if (since != null) bars.push({ v: since, x: 'now', cur: true, text: 'Now · ' + fmt(since) + ' mi so far' });
+    bars = bars.slice(-6);
+    if (bars.length > 1) html += '<div class="eyebrow">Miles between changes</div>' + this._bchart(bars, { rule: iv, ruleLabel: iv ? 'every ' + k(iv) : '', aria: 'Miles between oil changes' });
+    return html + (sc ? this._rel('oil') : '') + this._hlink(t.entity);
+  }
+
+  /* Where the truck is. There is no GPS fix, so this reads the dongle itself: it only reaches
+     Home Assistant over home Wi-Fi, so going quiet with the engine running means it drove
+     away, and going quiet with the engine off means it fell asleep at home. */
+  _park(raw) {
+    var spans = [], state = null, from = null;
+    var push = function (st, at) { if (state !== st) { if (state !== null) spans.push([state, from, at]); state = st; from = at; } };
+    raw = raw || [];
+    raw.forEach(function (r, i) {
+      if (r[1] === null) return;                     // asleep or gone: whatever it was, it still is
+      var nx = raw[i + 1];
+      var quiet = nx ? (nx[1] === null || nx[0] - r[0] > 10 * 60000) : Date.now() - r[0] > 10 * 60000;
+      /* Running and then silence: the alternator never reads the same for ten minutes, so the
+         truck left Wi-Fi with the engine on. Anything else heard here is home. */
+      push(r[1] >= 13.0 && quiet ? 'away' : 'home', r[0]);
+    });
+    if (state !== null) spans.push([state, from, Date.now()]);
+    return spans;
+  }
+
+  _ts_parked(t, s) {
+    var v = this._data.vehicle, be = v.battery_entity;
+    if (!be) return this._big('—', 'no dongle') + this._nodata('Needs the dongle’s voltage sensor.');
+    var h = this._need(s, [be], 7);
+    if (h === null) return this._big('…', '') + this._loading();
+    var spans = this._park(h[be]);
+    var now = spans[spans.length - 1];
+    var run = this._running();
+    var html = this._big(run ? 'Driving' : now ? (now[0] === 'home' ? 'Home' : 'Away') : '—', run ? '' : now ? ago(new Date(now[1]).toISOString()) : 'no readings this week');
+    var t1 = Date.now(), d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    var day0 = d0.getTime() - 6 * 86400000;
+    var svg = '<svg viewBox="0 0 350 128" role="img" aria-label="Home or away, each of the last 7 days">';
+    for (var di = 0; di < 7; di++) {
+      var a = day0 + di * 86400000, b = a + 86400000, y = 2 + di * 17;
+      var lab = new Date(a).toLocaleDateString('en-US', { weekday: 'short' });
+      svg += '<text x="0" y="' + (y + 10) + '" fill="var(--ink3)" font-size="11" font-weight="600">' + lab + '</text><rect x="36" y="' + y + '" width="298" height="12" rx="3" fill="var(--track)"/>';
+      spans.forEach(function (sp) {
+        var sa = Math.max(a, sp[1]), sb = Math.min(b, sp[2], t1);
+        if (sb <= sa) return;
+        svg += '<rect x="' + (36 + (sa - a) / 86400000 * 298).toFixed(1) + '" y="' + y + '" width="' + Math.max(1, (sb - sa) / 86400000 * 298).toFixed(1) + '" height="12" rx="3" fill="' +
+          (sp[0] === 'home' ? 'var(--cav)' : 'color-mix(in srgb,var(--cav) 30%,var(--track))') + '"/>';
+      });
+    }
+    svg += '</svg>';
+    html += '<figure class="gchart">' + svg + '<figcaption class="tleg"><span><i style="background:var(--cav);height:10px;width:10px;border-radius:3px"></i>Home</span><span><i style="background:color-mix(in srgb,var(--cav) 30%,var(--track));height:10px;width:10px;border-radius:3px"></i>Away</span><span><i style="background:var(--track);height:10px;width:10px;border-radius:3px"></i>No reading</span></figcaption></figure>';
+    var rest = (v.rest || []).filter(function (x) { return x.v < 13.0; }).slice(-1)[0];
+    html += this._rows([
+      now && !run ? ['Since', new Date(now[1]).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })] : null,
+      rest ? ['Battery while parked', rest.v.toFixed(1) + ' V'] : null
+    ]);
+    return html;
+  }
+
+  _ts_since_clear(t, s) { return this._ts_codes({ mil: t.mil, count: t.count, since: t.entity, warmups: t.warmups }, s); }
 
   _logCard(log) {
     var rows = log.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || '') || (b.odometer || 0) - (a.odometer || 0); });
@@ -1260,7 +1987,7 @@ class GaragePanel extends HTMLElement {
   _renderSheet(keep) {
     var s = this._sheet;
     if (!s || !this._data || !this._data.vehicle) return;
-    var body = s.kind === 'item' ? this._itemSheet(s.n) : s.kind === 'poster' ? this._posterSheet() : s.kind === 'catchup' ? this._catchSheet(s) : s.kind === 'odo' ? this._odoSheet() : s.kind === 'tire' ? this._tireSheet(s) : this._logSheet(s);
+    var body = s.kind === 'item' ? this._itemSheet(s.n) : s.kind === 'poster' ? this._posterSheet() : s.kind === 'catchup' ? this._catchSheet(s) : s.kind === 'odo' ? this._odoSheet() : s.kind === 'tire' ? this._tireSheet(s) : s.kind === 'tile' ? this._tileSheet(s) : this._logSheet(s);
     var inner = this._sw.querySelector('.sheet .in');
     if (keep && inner) { var y = inner.scrollTop; inner.innerHTML = body; inner.scrollTop = y; return; }
     this._sw.innerHTML = '<div class="scrim" data-act="close"></div><div class="sheet" role="dialog" aria-modal="true"><div class="in">' + body + '</div></div>';
@@ -1446,6 +2173,9 @@ class GaragePanel extends HTMLElement {
     if (a === 'poster') { this._open({ kind: 'poster' }); return; }
     if (a === 'close') { this._close(); return; }
     if (a === 'tire') { this._open({ kind: 'tire', pos: el.dataset.pos }); return; }
+    if (a === 'tile') { this._open({ kind: 'tile', i: +el.dataset.i }); return; }
+    if (a === 'trange') { this._sheet.range = el.dataset.r; this._renderSheet(true); return; }
+    if (a === 'moreinfo') { this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: el.dataset.e } })); return; }
     if (a === 'tpos') { this._sheet.pos = el.dataset.pos; this._renderSheet(true); return; }
     if (a === 'tirefix') { this._tireFix(el.dataset.pos); return; }
     if (a === 'export') { this._export(); return; }
