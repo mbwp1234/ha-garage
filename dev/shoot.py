@@ -57,11 +57,42 @@ def fixture(folder: Path, odometer: float | None, schedule_id: str, states: dict
                     "as_of": last.get("at"), "percent": None},
         "refuels": stats.get("refuels", [])[-12:], "rest": stats.get("rest", [])[-40:], "battery_entity": battery,
     }
+    vehicle["tires"] = _tires_fixture(stats, settings, TIRES_DEMO)
     me = {"entry_id": "dev", "name": vehicle["name"], "summary": vehicle["summary"]}
     vs = [me] + [{"entry_id": f"other{i}", "name": o[0], "summary": {"over": o[1], "soon": o[2], "nolog": o[3]}}
                  for i, o in enumerate(others or [])]
     return {"vehicles": vs, "vehicle": vehicle, "log": log,
             "settings": settings, "states": states}
+
+
+TIRES_DEMO = "file"
+
+
+def _tires_fixture(stats, settings, demo):
+    """--tires ok|leak|none builds 30 days through tires.py itself; 'file' uses stats.json."""
+    from datetime import datetime, timedelta, timezone
+    gt = _load("tires")
+    c = settings.get("tires") or {}
+    t = stats.get("tires") or gt.empty()
+    if demo in ("ok", "leak"):
+        t = gt.empty()
+        now = datetime.now(timezone.utc).replace(hour=12, minute=42, second=0, microsecond=0)
+        for i in range(31, -1, -1):
+            at = now - timedelta(days=i)
+            day = at.date().isoformat()
+            wx = [0, 0, -1, -1, 0, 1, 0, -1, -2, -1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 1, 0, 0, 0, 0, 0][i]
+            base = {"fl": 31 + wx, "fr": 31 + wx, "rl": 30 + wx, "rr": 31 + wx}
+            if demo == "leak" and i <= 9:
+                base["rr"] = 31 + wx - round((9 - i) * 0.75)
+            for pos, v in base.items():
+                gt.on_reading(t, "psi", pos, v, at, day)
+                gt.on_reading(t, "temp", pos, 38, at, day)
+            for pos, v in base.items():
+                gt.on_reading(t, "psi", pos, v + 2, at + timedelta(minutes=20), day)
+    num = lambda x: float(x) if isinstance(x, (int, float)) else None
+    if demo == "none":
+        return gt.summary(gt.empty(), num(c.get("placard")), num(c.get("light")), date.today(), False)
+    return gt.summary(t, num(c.get("placard")), num(c.get("light")), date.today(), bool(c.get("psi")))
 
 
 HARNESS = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -91,8 +122,11 @@ def main() -> None:
     ap.add_argument("--schedule", default="toyota_tacoma_3g")
     ap.add_argument("--tiles", help="JSON {entity_id: [value, unit, age_seconds?]} for the stat tiles")
     ap.add_argument("--item", type=int, default=1, help="which item's sheet to shoot")
+    ap.add_argument("--tires", default="file", choices=["file", "ok", "leak", "none"], help="tire fixture")
     ap.add_argument("--battery", help="the dongle supply-voltage entity (battery_entity option)")
     a = ap.parse_args()
+    global TIRES_DEMO
+    TIRES_DEMO = a.tires
     from playwright.sync_api import sync_playwright
 
     folder = Path(a.folder)
@@ -146,7 +180,8 @@ def main() -> None:
         errs = page_for(pg, False, True)
         for nm, sel in [("sheet-item", f"[data-act=item][data-n='{a.item}']"), ("sheet-log", "[data-act=log]"),
                         ("sheet-map", "[data-act=poster]"), ("sheet-catchup", "[data-act=catchup]"),
-                        ("sheet-edit", "[data-act=edit]"), ("sheet-odo", "[data-act=odo]")]:
+                        ("sheet-edit", "[data-act=edit]"), ("sheet-odo", "[data-act=odo]"),
+                        ("sheet-tire", "[data-act=tire][data-pos=rr]")]:
             if nm == "sheet-item":  # any item, even one the list has folded away
                 pg.evaluate("n => el._open({ kind: 'item', n: n })", a.item)
             else:
