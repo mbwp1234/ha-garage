@@ -148,7 +148,7 @@ class GarageRuntime:
         if mpg is None and self.assumed_mpg:
             mpg, basis = self.assumed_mpg, "assumed"
         litres = last.get("litres")
-        return {"mpg": e["mpg"], "segments": e["segments"], "range": gstats.range_miles(litres, mpg),
+        return {"mpg": e["mpg"], "segments": e["segments"], "tanks": e.get("tanks", []), "range": gstats.range_miles(litres, mpg),
                 "range_basis": basis if mpg else None, "litres": litres, "as_of": last.get("at"),
                 "percent": round(litres / self.tank_l * 100, 1) if litres is not None and self.tank_l else None}
 
@@ -182,6 +182,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     runtimes(hass)[entry.entry_id] = rt
     try:
         rt.stats = await hass.async_add_executor_job(store.stats)
+        gstats.clean(rt.stats)
         last = rt.stats.get("fuel_last") or {}
         rt.stats_saved_l = last.get("litres")
     except GarageError as err:

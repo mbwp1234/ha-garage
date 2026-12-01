@@ -24,6 +24,24 @@ Vehicle maintenance for Home Assistant, with the manufacturer-style schedule bui
 
 To show a picture of the vehicle in the panel, put `truck.png` or `vehicle.png` in the vehicle's folder. Use a transparent background: the panel paints the tile behind it in the theme's colour.
 
+## Stat tiles
+
+`settings.json` in the vehicle's folder lists the live tiles under `"tiles"`. Every tile opens a sheet with a chart you can scrub (hold and slide), a few figures, the schedule item it relates to, and a link to the sensor's history.
+
+| kind | keys | sheet |
+|---|---|---|
+| `fuel` | — (the fuel sensor from the integration options) | tank level, fill-ups, gallons used per week |
+| `economy` | — | mpg for each measured tank |
+| `battery` | `entity` (ECU voltage) | resting voltage after each drive; voltage through the last drive |
+| `codes` | `mil`, `count`, `since`, `warmups` | check-engine light over 90 days, codes, distance and warm-ups since cleared |
+| `trim` | `entities` (bank 1, bank 2) | long-term fuel trim, one point per drive |
+| `pace` | — | miles each month or year; months that rest on estimated mileage are drawn dashed |
+| `coolant`, `trans` | `entity` | temperature through the last drive, peak per drive for the month |
+| `oil` | `entity` (the vehicle's own oil-change distance counter) | the log and the vehicle's reminder side by side, miles between changes |
+| `parked` | — (the dongle voltage sensor) | home or away over the last week, read from when the dongle goes quiet |
+
+Example: `{"kind": "trans", "entity": "sensor.<vehicle>_atf_temp"}`.
+
 ## Development
 
 ```

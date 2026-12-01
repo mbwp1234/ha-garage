@@ -97,3 +97,38 @@ def test_tires_are_drawn_opened_and_repaired_end_to_end():
     assert '"tires": rt.tire_summary()' in INIT
     # phone order: the tires card sits right under the picture
     assert ".hero{order:1}.tires{order:2}" in JS
+
+
+def test_every_tile_opens_a_sheet():
+    """v0.9: tiles painted a value and nothing bound a tap, so Fuel or Battery opened nothing."""
+    tt = re.search(r"var TT = \{(.*?)\};", JS, re.S).group(1)
+    kinds = set(re.findall(r"(\w+): \['", tt))
+    drawn = set(re.findall(r"t\.kind === '(\w+)'", JS.split("  _tile(t) {")[1].split("\n  _arc(")[0]))
+    assert drawn <= kinds, drawn - kinds
+    for k in kinds:
+        assert f"  _ts_{k}(t, s) {{" in JS, k
+    assert "data-act=\"tile\" data-i=\"' + i + '\"" in JS and "a === 'tile'" in JS
+    assert "s.kind === 'tile' ? this._tileSheet(s)" in JS
+    assert "a === 'trange'" in JS and "a === 'moreinfo'" in JS and "'hass-more-info'" in JS
+
+
+def test_charts_can_be_scrubbed_and_the_binding_is_called():
+    assert "  _bindScrub() {" in JS and "this._bindScrub();" in JS
+    assert JS.count("this._scrubPts = ") >= 3
+
+
+def test_every_history_call_sends_end_time():
+    for chunk in JS.split("'history/period/'")[1:]:
+        assert "end_time=" in chunk.split(";")[0], chunk[:120]
+
+
+def test_related_items_name_real_schedule_ids():
+    ids = {it["id"] for f in (ROOT / "schedules").glob("*.json") for it in json.loads(f.read_text())["items"]}
+    for call in re.findall(r"this\._rel\(([^)]*)\)", JS):
+        named = re.findall(r"'(\w+)'", call)
+        if named:
+            assert ids & set(named), call
+
+
+def test_rest_never_draws_a_charging_voltage():
+    assert JS.count("x.v < 13.0") >= 3     # tile sparkline, battery sheet, parked row

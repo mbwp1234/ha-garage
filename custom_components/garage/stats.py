@@ -43,13 +43,25 @@ def on_fuel(state: dict[str, Any], litres: float, odometer: float | None, at: st
     return event
 
 
+# A battery at rest reads 12.9 V at most; anything higher is the alternator charging it.
+CHARGING_V = 13.0
+
+
 def on_battery_sleep(state: dict[str, Any], volts: float, at: str) -> None:
-    """The dongle's last voltage before it slept — a few minutes after shutdown, so every
-    sample is taken the same way and they are comparable."""
-    if volts is None or not 9.0 <= volts <= 16.0:
+    """The dongle's last voltage before it went quiet — normally a few minutes after shutdown.
+
+    It also goes quiet mid-drive, when the truck leaves home Wi-Fi with the engine running;
+    that last reading is the alternator (13.8 V), not the battery, and is dropped."""
+    if volts is None or not 9.0 <= volts < CHARGING_V:
         return
     state.setdefault("rest", []).append({"at": at, "v": round(volts, 2)})
     state["rest"] = state["rest"][-MAX_REST:]
+
+
+def clean(state: dict[str, Any]) -> dict[str, Any]:
+    """Drop rest samples taken while charging (recorded before v0.10.0 checked for it)."""
+    state["rest"] = [r for r in state.get("rest", []) if isinstance(r.get("v"), (int, float)) and r["v"] < CHARGING_V]
+    return state
 
 
 def economy(state: dict[str, Any], tank_l: float | None, odometer: float | None = None,
@@ -63,11 +75,13 @@ def economy(state: dict[str, Any], tank_l: float | None, odometer: float | None 
     refs = [r for r in state.get("refuels", []) if r.get("odometer") is not None]
     floor_l = 0.25 * tank_l if tank_l else 15.0
     segs: list[tuple[float, float]] = []
+    tanks: list[dict[str, Any]] = []
     for a, b in zip(refs, refs[1:]):
         used = float(a["after"]) - float(b["before"])
         miles = float(b["odometer"]) - float(a["odometer"])
         if used >= floor_l and miles > 0:
             segs.append((miles, used))
+            tanks.append({"at": b["at"], "miles": round(miles), "mpg": round(miles / (used / L_PER_GAL), 1)})
     if refs and odometer is not None and litres_now is not None:
         a = refs[-1]
         used = float(a["after"]) - float(litres_now)
@@ -75,11 +89,12 @@ def economy(state: dict[str, Any], tank_l: float | None, odometer: float | None 
         if used >= floor_l and miles > 0:
             segs.append((miles, used))
     segs = segs[-last_n:]
+    tanks = tanks[-12:]
     if not segs:
-        return {"mpg": None, "segments": 0}
+        return {"mpg": None, "segments": 0, "tanks": tanks}
     miles = sum(m for m, _ in segs)
     gal = sum(u for _, u in segs) / L_PER_GAL
-    return {"mpg": round(miles / gal, 1) if gal > 0 else None, "segments": len(segs)}
+    return {"mpg": round(miles / gal, 1) if gal > 0 else None, "segments": len(segs), "tanks": tanks}
 
 
 def range_miles(litres: float | None, mpg: float | None) -> float | None:
