@@ -97,6 +97,9 @@ def test_tires_are_drawn_opened_and_repaired_end_to_end():
     assert '"tires": rt.tire_summary()' in INIT
     # phone order: the tires card sits right under the picture
     assert ".hero{order:1}.tires{order:2}" in JS
+    # live stats before the service map: read every visit, the map maybe monthly
+    assert "#tiles{order:3}.roadcard{order:4}" in JS
+    assert "this._tiresCard(v) + this._tiles() + this._road(v)" in JS
 
 
 def test_every_tile_opens_a_sheet():
