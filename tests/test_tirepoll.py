@@ -49,3 +49,16 @@ def test_a_failed_reply_reads_nothing():
     assert tp.readings(REQ, {"ok": False, "values": [181]}) == {}
     assert tp.readings(REQ, {"ok": True, "values": [None, None, None, None]}) == {}
     assert tp.readings(REQ, "garbage") == {}
+
+
+def test_delayed_ask_runs_on_the_event_loop():
+    """async_call_later runs a non-@callback target in a worker thread, where
+    hass.async_create_task raises: the engine-start tire read never happened (v0.12.1)."""
+    import re
+    from pathlib import Path
+    src = (Path(__file__).parent.parent / "custom_components/garage/__init__.py").read_text()
+    calls = re.findall(r"async_call_later\(hass,[^\n]*(?:\n[^\n]*)?", src)
+    assert calls
+    for c in calls:
+        assert "lambda" not in c, c
+    assert re.search(r"@callback\s+def ask_later\(", src)
