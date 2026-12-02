@@ -5,6 +5,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,13 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_change_event,
+    async_track_time_change,
+    async_track_time_interval,
+)
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -51,6 +58,7 @@ from .schedule import DEFAULT_ACTION, ItemStatus, compute, load_schedule, pace_p
 from . import export as gexport
 from . import stats as gstats
 from . import tires as gtires
+from . import tirepoll as gtirepoll
 from .store import GarageError, GarageStore, StoreConfig
 
 _LOGGER = logging.getLogger(__name__)
@@ -306,7 +314,10 @@ def _track_learning(hass: HomeAssistant, entry: ConfigEntry, rt: GarageRuntime) 
             if _num(event.data.get("old_state")) is not None:     # asleep: keep the drive on disk
                 hass.async_create_task(save(force=True))
             return
-        unit = (new.attributes or {}).get("unit_of_measurement")
+        feed_tire(kind, pos, v, (new.attributes or {}).get("unit_of_measurement"))
+
+    @callback
+    def feed_tire(kind: str, pos: str, v: float, unit: str | None) -> None:
         v = gtires.to_psi(v, unit) if kind == "psi" else gtires.to_f(v, unit)
         now = dt_util.now()
         tstate = rt.stats.setdefault("tires", gtires.empty())
@@ -318,6 +329,50 @@ def _track_learning(hass: HomeAssistant, entry: ConfigEntry, rt: GarageRuntime) 
 
     if by_entity:
         entry.async_on_unload(async_track_state_change_event(hass, list(by_entity), tire_changed))
+
+    # Tires asked for directly ("poll"), for a dongle whose own loop cannot read them.
+    # Only while the engine runs: once at start, then at most every `every_h` hours.
+    poll = gtirepoll.parse_config(cfg.get("poll"))
+    if poll and rt.battery_entity:
+        last: dict[str, Any] = {"at": None, "busy": False}
+
+        async def ask_tires() -> None:
+            if last["busy"]:
+                return
+            last["busy"] = True
+            try:
+                session = async_get_clientsession(hass)
+                got = 0
+                for req in poll["requests"]:
+                    try:
+                        vals = await gtirepoll.fetch(session, poll, req)
+                    except Exception as err:   # unreachable dongle, timeout, bad reply: try next time
+                        _LOGGER.debug("Tire poll %s failed: %s", req["cmd"], err)
+                        continue
+                    for pos, v in vals.items():
+                        feed_tire(req["kind"], pos, v, req.get("unit"))
+                        got += 1
+                if got:
+                    last["at"] = dt_util.utcnow()
+            finally:
+                last["busy"] = False
+
+        @callback
+        def engine_watch(event) -> None:
+            old_v, new_v = _num(event.data.get("old_state")), _num(event.data.get("new_state"))
+            if gtirepoll.started(old_v, new_v):
+                # Give the module a moment to hear from all four sensors.
+                entry.async_on_unload(async_call_later(hass, poll["delay_s"],
+                                                       lambda _now: hass.async_create_task(ask_tires())))
+
+        @callback
+        def still_running(_now) -> None:
+            v = _num(hass.states.get(rt.battery_entity))
+            if v is not None and v >= gtirepoll.RUNNING_V and gtirepoll.due(last["at"], dt_util.utcnow(), poll["every_h"]):
+                hass.async_create_task(ask_tires())
+
+        entry.async_on_unload(async_track_state_change_event(hass, [rt.battery_entity], engine_watch))
+        entry.async_on_unload(async_track_time_interval(hass, still_running, timedelta(minutes=15)))
 
 
 # ------------------------------------------------------------------ panel, API, services

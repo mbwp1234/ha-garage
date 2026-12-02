@@ -1,0 +1,51 @@
+"""The direct tire poll: config parsing, when it asks, and reading a test-endpoint reply."""
+from datetime import datetime, timedelta
+import importlib.util, pathlib
+
+spec = importlib.util.spec_from_file_location(
+    "tirepoll", pathlib.Path(__file__).parents[1] / "custom_components/garage/tirepoll.py")
+tp = importlib.util.module_from_spec(spec); spec.loader.exec_module(tp)
+
+REQ = {"kind": "psi", "unit": "kPa", "cmd": "21302", "init": "x;",
+       "expr": {"fl": "a", "fr": "b", "rl": "c", "rr": "d"}}
+
+
+def test_config_needs_a_url_and_a_usable_request():
+    assert tp.parse_config(None) is None
+    assert tp.parse_config({"url": "http://d"}) is None
+    assert tp.parse_config({"url": "", "requests": [REQ]}) is None
+    c = tp.parse_config({"url": "http://d/", "requests": [REQ, {"kind": "bogus"}]})
+    assert c["url"] == "http://d" and len(c["requests"]) == 1 and c["every_h"] == 12
+
+
+def test_it_asks_on_engine_start_only():
+    assert tp.started(12.6, 14.1)
+    assert tp.started(None, 13.9)
+    assert not tp.started(14.0, 14.1)       # already running
+    assert not tp.started(12.6, 12.7)       # parked
+    assert not tp.started(12.6, None)
+
+
+def test_due_every_n_hours():
+    now = datetime(2026, 12, 2, 12)
+    assert tp.due(None, now, 12)
+    assert not tp.due(now - timedelta(hours=11), now, 12)
+    assert tp.due(now - timedelta(hours=12), now, 12)
+
+
+def test_a_silent_sensor_is_missing_not_flat():
+    # raw 0 from a sensor the module has not heard yet -> (0/58-0.5)*100 = -50 kPa
+    got = tp.readings(REQ, {"ok": True, "values": [181.0, 181.0, 179.3, -50.0]})
+    assert got == {"fl": 181.0, "fr": 181.0, "rl": 179.3}
+    assert "rr" not in got
+
+
+def test_temps_drop_only_the_raw_zero():
+    req = dict(REQ, kind="temp", unit="°C")
+    assert tp.readings(req, {"ok": True, "values": [5, -40, 0, None]}) == {"fl": 5.0, "rl": 0.0}
+
+
+def test_a_failed_reply_reads_nothing():
+    assert tp.readings(REQ, {"ok": False, "values": [181]}) == {}
+    assert tp.readings(REQ, {"ok": True, "values": [None, None, None, None]}) == {}
+    assert tp.readings(REQ, "garbage") == {}
