@@ -362,8 +362,13 @@ def _track_learning(hass: HomeAssistant, entry: ConfigEntry, rt: GarageRuntime) 
             old_v, new_v = _num(event.data.get("old_state")), _num(event.data.get("new_state"))
             if gtirepoll.started(old_v, new_v):
                 # Give the module a moment to hear from all four sensors.
-                entry.async_on_unload(async_call_later(hass, poll["delay_s"],
-                                                       lambda _now: hass.async_create_task(ask_tires())))
+                entry.async_on_unload(async_call_later(hass, poll["delay_s"], ask_later))
+
+        # async_call_later runs a plain lambda in a worker thread, where async_create_task
+        # raises: it must be an @callback so it runs on the event loop.
+        @callback
+        def ask_later(_now) -> None:
+            hass.async_create_task(ask_tires())
 
         @callback
         def still_running(_now) -> None:
