@@ -47,6 +47,11 @@ eq('drive in pieces', spSplit.map(x => x[0]), ['drive', 'Work']);
 // A long silence while running is two drives, the first one's stop unheard
 const vLong = [V('2026-12-01T07:00:00',13.9),V('2026-12-01T07:05:00',null),V('2026-12-01T09:00:00',13.9),V('2026-12-01T09:05:00',12.6)];
 eq('long silence splits', parkSpans(vLong, aSplit, tSplit, [], T('2026-12-01T12:00:00')).filter(x => x[0] === 'drive').length, 2);
+// A single low reading mid-drive (seen 12-02: 13.74, 12.85, 13.79) is a dip, not a stop
+const vDip = [V('2026-12-02T15:50:01',14.0),V('2026-12-02T16:13:57',13.74),V('2026-12-02T16:14:12',12.85),V('2026-12-02T16:14:26',13.79),V('2026-12-02T16:20:00',13.8),V('2026-12-02T16:20:15',12.6)];
+const aDip = [S('2026-12-02T12:00:00','Built-in Speaker'),S('2026-12-02T15:50:14','Bluetooth A2DP')];
+const tDip = [S('2026-12-02T12:00:00','Work'),S('2026-12-02T15:51:50','not_home'),S('2026-12-02T16:12:54','home')];
+eq('dip is not a stop', parkSpans(vDip, aDip, tDip, [], T('2026-12-02T17:00:00')).map(x => x[0]), ['drive', 'home']);
 // Nothing heard: no spans, not a zero
 eq('no readings', parkSpans([], [], [], [], now), []);
 process.exit(fails ? 1 : 0);

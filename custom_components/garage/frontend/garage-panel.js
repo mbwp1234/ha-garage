@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.12.0';
+var VERSION = '0.12.1';
 var TAG = 'garage-panel-' + VERSION.replace(/\./g, '-');
 if (customElements.get(TAG)) return;
 
@@ -395,7 +395,13 @@ function parkSpans(volt, audio, trk, place, now) {
   for (var i = 0; i < volt.length; i++) {
     if (volt[i][1] === null || volt[i][1] < 13.0) continue;
     var run = { a: volt[i][0], b: volt[i][0], stop: null, back: null, next: null, live: false };
-    while (i + 1 < volt.length && volt[i + 1][1] !== null && volt[i + 1][1] >= 13.0 && volt[i + 1][0] - run.b <= Q) run.b = volt[++i][0];
+    while (i + 1 < volt.length) {
+      var n1 = volt[i + 1], n2 = volt[i + 2];
+      if (n1[1] !== null && n1[1] >= 13.0 && n1[0] - run.b <= Q) { run.b = volt[++i][0]; continue; }
+      /* One low reading between two running ones is a dip (a fan, a window motor), not a stop. */
+      if (n1[1] !== null && n2 && n2[1] !== null && n2[1] >= 13.0 && n2[0] - run.b <= 90000) { i += 2; run.b = volt[i][0]; continue; }
+      break;
+    }
     var nx = volt[i + 1];
     if (nx && nx[1] !== null && nx[0] - run.b <= Q) run.stop = nx[0];          // heard it stop
     else if (!nx && now - run.b <= Q) run.live = true;                          // still running

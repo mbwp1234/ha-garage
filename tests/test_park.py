@@ -12,7 +12,7 @@ HERE = Path(__file__).parent
 def test_park_spans():
     r = subprocess.run(["node", str(HERE / "park_check.js")], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout.count("ok  ") >= 9, r.stdout      # the checks ran, not just the file
+    assert r.stdout.count("ok  ") >= 10, r.stdout      # the checks ran, not just the file
 
 
 def test_park_reads_the_stop_not_the_bluetooth_drop():
