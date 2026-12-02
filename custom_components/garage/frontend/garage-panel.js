@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.10.1';
+var VERSION = '0.12.0';
 var TAG = 'garage-panel-' + VERSION.replace(/\./g, '-');
 if (customElements.get(TAG)) return;
 
@@ -368,6 +368,87 @@ function num(st) {
   return isFinite(v) ? v : null;
 }
 
+/* Where the vehicle is parked. The dongle says WHEN the engine stopped but not where; the phone
+   says where, but only about itself. The phone stands in for the vehicle only on a drive it was
+   on: Bluetooth audio (the stereo or earbuds) while the engine ran, AND the phone itself moved.
+   The place is read at the engine stopping, not when Bluetooth drops, because earbuds can stay
+   in long after the walk away. Anything that cannot be shown is 'unknown', never a guess.
+   Rows are [ms, number|null, state]. Spans are [place, from, to, street|null, why|null], place
+   being 'drive', 'home', a zone name, 'away' or 'unknown'. */
+function parkSpans(volt, audio, trk, place, now) {
+  var Q = 10 * 60000, LAG = 5 * 60000;
+  volt = volt || []; audio = audio || []; trk = trk || []; place = place || [];
+  var ok = function (s) { return s != null && s !== 'unavailable' && s !== 'unknown' && s !== ''; };
+  var at = function (rows, t) { var s = null; for (var i = 0; i < rows.length && rows[i][0] <= t; i++) s = rows[i][2]; return s; };
+  /* A geofence and the street lookup both trail the stop by a minute or two. */
+  var zoneAt = function (t) {
+    var s = at(trk, t);
+    if (s === 'not_home') for (var i = 0; i < trk.length; i++) if (trk[i][0] > t && trk[i][0] <= t + LAG && ok(trk[i][2]) && trk[i][2] !== 'not_home') return trk[i][2];
+    return s;
+  };
+  var streetAt = function (t) {
+    var s = at(place, t);
+    for (var i = 0; i < place.length; i++) if (place[i][0] > t && place[i][0] <= t + LAG && ok(place[i][2])) { s = place[i][2]; break; }
+    return ok(s) ? String(s).split('\n')[0] : null;
+  };
+  var runs = [];
+  for (var i = 0; i < volt.length; i++) {
+    if (volt[i][1] === null || volt[i][1] < 13.0) continue;
+    var run = { a: volt[i][0], b: volt[i][0], stop: null, back: null, next: null, live: false };
+    while (i + 1 < volt.length && volt[i + 1][1] !== null && volt[i + 1][1] >= 13.0 && volt[i + 1][0] - run.b <= Q) run.b = volt[++i][0];
+    var nx = volt[i + 1];
+    if (nx && nx[1] !== null && nx[0] - run.b <= Q) run.stop = nx[0];          // heard it stop
+    else if (!nx && now - run.b <= Q) run.live = true;                          // still running
+    else for (var j = i + 1; j < volt.length; j++) if (volt[j][1] !== null) {  // went quiet running
+      if (volt[j][1] < 13.0) run.back = volt[j][0]; else run.next = volt[j][0];
+      break;
+    }
+    /* Quiet while running and back still running, nothing heard parked between: one drive,
+       whose pieces arrive as the dongle hops networks. Past 45 minutes, call it two. */
+    var pv = runs[runs.length - 1];
+    if (pv && pv.next === run.a && run.a - pv.b <= 45 * 60000) { pv.b = run.b; pv.stop = run.stop; pv.back = run.back; pv.next = run.next; pv.live = run.live; }
+    else runs.push(run);
+  }
+  var spans = [];
+  runs.forEach(function (r, k) {
+    /* A drive whose stop went unheard lasts until the dongle is heard again. */
+    var end = r.stop || r.back || r.b, upto = runs[k + 1] ? runs[k + 1].a : now;
+    var hi = r.stop || r.back || r.next || now;
+    spans.push(['drive', r.a, r.live ? now : end, null, null]);
+    if (r.live) return;
+    var bt = false, btEnd = null;
+    for (var m = 0; m < audio.length; m++) {
+      var t0 = audio[m][0], t1 = audio[m + 1] ? audio[m + 1][0] : now;
+      if (/bluetooth|carplay/i.test(audio[m][2] || '') && t0 <= hi && t1 >= r.a) { bt = true; btEnd = t1; }
+    }
+    var moved = false;
+    for (var n = 1; n < trk.length; n++) if (trk[n][0] >= r.a - Q && trk[n][0] <= hi + Q && trk[n][2] !== trk[n - 1][2]) { moved = true; break; }
+    /* Heard it stop; else the dongle's first word afterwards; else, last resort, Bluetooth dropping. */
+    var anchor = r.stop || r.back || (bt ? Math.min(btEnd, r.next || now) : null);
+    var p = 'unknown', street = null, why = null;
+    if (!bt) why = 'no Bluetooth on the drive';
+    else if (!moved) why = 'the phone stayed put';
+    else if (!anchor) why = 'the stop was not heard';
+    else {
+      var z = zoneAt(anchor);
+      if (!ok(z)) why = 'the phone had no location';
+      else if (z === 'not_home') { p = 'away'; street = streetAt(anchor); }
+      else p = z;
+    }
+    spans.push([p, end, upto, street, why]);
+  });
+  return spans;
+}
+function parkLabel(p) { return p === 'home' ? 'Home' : p === 'away' ? 'Away' : p === 'unknown' ? 'Unknown' : p === 'drive' ? 'Driving' : p; }
+/* Home full, any other zone (Work) a step lighter, away lighter still, unknown hatched. */
+function parkFill(p, hid) {
+  return p === 'home' ? 'var(--cav)' : p === 'away' ? 'color-mix(in srgb,var(--cav) 30%,var(--track))' : p === 'unknown' ? 'url(#' + hid + ')' :
+    p === 'drive' ? 'var(--ink3)' : 'color-mix(in srgb,var(--cav) 62%,var(--track))';
+}
+function parkHatch(hid) {
+  return '<defs><pattern id="' + hid + '" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--track)"/><rect width="2.5" height="6" fill="var(--hatch)"/></pattern></defs>';
+}
+
 class GaragePanel extends HTMLElement {
   constructor() {
     super();
@@ -532,15 +613,17 @@ class GaragePanel extends HTMLElement {
 
   async _loadPark() {
     var v = this._data && this._data.vehicle;
-    var tiles = (this._data && this._data.settings && this._data.settings.tiles) || [];
-    if (!v || !v.battery_entity || !tiles.some(function (t) { return t.kind === 'parked'; })) { this._parkNow = null; return; }
+    var t = ((this._data && this._data.settings && this._data.settings.tiles) || []).filter(function (x) { return x.kind === 'parked'; })[0];
+    if (!v || !v.battery_entity || !t || !t.phone || !t.audio) { this._parkNow = null; return; }
     try {
-      var h = await this._hist([v.battery_entity], 7);
-      var sp = this._park(h[v.battery_entity]);
-      this._parkNow = sp[sp.length - 1] || null;
+      var h = await this._hist([v.battery_entity, t.audio, t.phone, t.place], 8);
+      var sp = parkSpans(h[v.battery_entity], h[t.audio], h[t.phone], t.place ? h[t.place] : [], Date.now())
+        .filter(function (x) { return x[0] !== 'drive'; });
+      this._parkNow = sp[sp.length - 1] || false;      // false: read, and no stop this week
       this._paintTiles();
     } catch (e) { /* the tile stays hatched */ }
   }
+
 
   _tileEntities() {
     var s = (this._data && this._data.settings) || {};
@@ -1180,10 +1263,10 @@ class GaragePanel extends HTMLElement {
     if (t.kind === 'parked') {
       var pk = this._parkNow;
       if (this._running()) return '<div class="tl">' + I.pin + 'Parked</div><div class="num">Driving</div><div class="gfx"><div class="mini">engine on</div></div>';
-      if (!pk) return miss(I.pin, 'Parked', v.battery_entity ? 'reading the week' : 'needs the dongle');
+      if (!pk) return miss(I.pin, 'Parked', !v.battery_entity ? 'needs the dongle' : !(t.phone && t.audio) ? 'needs the phone' : pk === false ? 'no stop this week' : 'reading the week');
       var hrs = (Date.now() - pk[1]) / 3600000;
-      return '<div class="tl">' + I.pin + 'Parked</div><div class="num">' + (pk[0] === 'home' ? 'Home' : 'Away') + '</div><div class="gfx">' +
-        '<svg viewBox="0 0 148 20" width="100%" height="20" aria-hidden="true"><rect x="1" y="6" width="146" height="8" rx="4" fill="var(--track)"/><rect x="1" y="6" width="' + Math.max(8, Math.min(146, hrs / 24 * 146)).toFixed(0) + '" height="8" rx="4" fill="' + (pk[0] === 'home' ? 'var(--cav)' : 'color-mix(in srgb,var(--cav) 35%,var(--track))') + '"/></svg>' +
+      return '<div class="tl">' + I.pin + 'Parked</div><div class="num">' + esc(parkLabel(pk[0])) + '</div><div class="gfx">' +
+        '<svg viewBox="0 0 148 20" width="100%" height="20" aria-hidden="true">' + parkHatch('pkh-t') + '<rect x="1" y="6" width="146" height="8" rx="4" fill="var(--track)"/><rect x="1" y="6" width="' + Math.max(8, Math.min(146, hrs / 24 * 146)).toFixed(0) + '" height="8" rx="4" fill="' + parkFill(pk[0], 'pkh-t') + '"/></svg>' +
         '<div class="mini" style="margin-top:2px">' + esc(ago(new Date(pk[1]).toISOString())) + '</div></div>';
     }
     return '';
@@ -1805,34 +1888,22 @@ class GaragePanel extends HTMLElement {
   /* Where the truck is. There is no GPS fix, so this reads the dongle itself: it only reaches
      Home Assistant over home Wi-Fi, so going quiet with the engine running means it drove
      away, and going quiet with the engine off means it fell asleep at home. */
-  _park(raw) {
-    var spans = [], state = null, from = null;
-    var push = function (st, at) { if (state !== st) { if (state !== null) spans.push([state, from, at]); state = st; from = at; } };
-    raw = raw || [];
-    raw.forEach(function (r, i) {
-      if (r[1] === null) return;                     // asleep or gone: whatever it was, it still is
-      var nx = raw[i + 1];
-      var quiet = nx ? (nx[1] === null || nx[0] - r[0] > 10 * 60000) : Date.now() - r[0] > 10 * 60000;
-      /* Running and then silence: the alternator never reads the same for ten minutes, so the
-         truck left Wi-Fi with the engine on. Anything else heard here is home. */
-      push(r[1] >= 13.0 && quiet ? 'away' : 'home', r[0]);
-    });
-    if (state !== null) spans.push([state, from, Date.now()]);
-    return spans;
-  }
 
   _ts_parked(t, s) {
     var v = this._data.vehicle, be = v.battery_entity;
     if (!be) return this._big('—', 'no dongle') + this._nodata('Needs the dongle’s voltage sensor.');
-    var h = this._need(s, [be], 7);
+    if (!t.phone || !t.audio) return this._big('—', 'no phone') + this._nodata('Needs the phone’s location and audio-output sensors.');
+    var h = this._need(s, [be, t.audio, t.phone, t.place], 8);
     if (h === null) return this._big('…', '') + this._loading();
-    var spans = this._park(h[be]);
-    var now = spans[spans.length - 1];
+    var spans = parkSpans(h[be], h[t.audio], h[t.phone], t.place ? h[t.place] : [], Date.now());
+    var stops = spans.filter(function (x) { return x[0] !== 'drive'; });
+    var now = stops[stops.length - 1];
     var run = this._running();
-    var html = this._big(run ? 'Driving' : now ? (now[0] === 'home' ? 'Home' : 'Away') : '—', run ? '' : now ? ago(new Date(now[1]).toISOString()) : 'no readings this week');
+    var html = this._big(run ? 'Driving' : now ? parkLabel(now[0]) : '—', run ? '' : now ? ago(new Date(now[1]).toISOString()) : 'no stop this week');
     var t1 = Date.now(), d0 = new Date(); d0.setHours(0, 0, 0, 0);
     var day0 = d0.getTime() - 6 * 86400000;
-    var svg = '<svg viewBox="0 0 350 128" role="img" aria-label="Home or away, each of the last 7 days">';
+    var seen = {};
+    var svg = '<svg viewBox="0 0 350 128" role="img" aria-label="Where it was parked, each of the last 7 days">' + parkHatch('pkh-s');
     for (var di = 0; di < 7; di++) {
       var a = day0 + di * 86400000, b = a + 86400000, y = 2 + di * 17;
       var lab = new Date(a).toLocaleDateString('en-US', { weekday: 'short' });
@@ -1840,19 +1911,28 @@ class GaragePanel extends HTMLElement {
       spans.forEach(function (sp) {
         var sa = Math.max(a, sp[1]), sb = Math.min(b, sp[2], t1);
         if (sb <= sa) return;
-        svg += '<rect x="' + (36 + (sa - a) / 86400000 * 298).toFixed(1) + '" y="' + y + '" width="' + Math.max(1, (sb - sa) / 86400000 * 298).toFixed(1) + '" height="12" rx="3" fill="' +
-          (sp[0] === 'home' ? 'var(--cav)' : 'color-mix(in srgb,var(--cav) 30%,var(--track))') + '"/>';
+        seen[sp[0]] = 1;
+        var dr = sp[0] === 'drive';      // a drive is a thin line through the day, not a place
+        svg += '<rect x="' + (36 + (sa - a) / 86400000 * 298).toFixed(1) + '" y="' + (dr ? y + 4 : y) + '" width="' + Math.max(1, (sb - sa) / 86400000 * 298).toFixed(1) + '" height="' + (dr ? 4 : 12) + '" rx="' + (dr ? 2 : 3) + '" fill="' + parkFill(sp[0], 'pkh-s') + '"/>';
       });
     }
     svg += '</svg>';
-    html += '<figure class="gchart">' + svg + '<figcaption class="tleg"><span><i style="background:var(--cav);height:10px;width:10px;border-radius:3px"></i>Home</span><span><i style="background:color-mix(in srgb,var(--cav) 30%,var(--track));height:10px;width:10px;border-radius:3px"></i>Away</span><span><i style="background:var(--track);height:10px;width:10px;border-radius:3px"></i>No reading</span></figcaption></figure>';
+    var keys = ['home'].concat(Object.keys(seen).filter(function (k) { return ['home', 'away', 'unknown', 'drive'].indexOf(k) < 0; }).sort(), ['away', 'unknown', 'drive'])
+      .filter(function (k) { return seen[k]; });
+    var sw = function (fill, thin) { return '<i style="background:' + fill + ';height:' + (thin ? 4 : 10) + 'px;width:10px;border-radius:' + (thin ? 2 : 3) + 'px"></i>'; };
+    html += '<figure class="gchart">' + svg + '<figcaption class="tleg">' + keys.map(function (k) {
+      return '<span>' + (k === 'unknown' ? '<i class="hatchbox" style="height:10px;width:10px;border-radius:3px"></i>' : sw(parkFill(k), k === 'drive')) + esc(parkLabel(k)) + '</span>';
+    }).join('') + '<span>' + sw('var(--track)') + 'No reading</span></figcaption></figure>';
     var rest = (v.rest || []).filter(function (x) { return x.v < 13.0; }).slice(-1)[0];
     html += this._rows([
       now && !run ? ['Since', new Date(now[1]).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })] : null,
+      now && !run && now[3] ? ['Where', now[3]] : null,
+      now && !run && now[4] ? ['Not placed', now[4].charAt(0).toUpperCase() + now[4].slice(1)] : null,
       rest ? ['Battery while parked', rest.v.toFixed(1) + ' V'] : null
     ]);
     return html;
   }
+
 
   _ts_since_clear(t, s) { return this._ts_codes({ mil: t.mil, count: t.count, since: t.entity, warmups: t.warmups }, s); }
 
