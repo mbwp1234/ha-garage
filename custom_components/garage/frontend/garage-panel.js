@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.10.0';
+var VERSION = '0.10.1';
 var TAG = 'garage-panel-' + VERSION.replace(/\./g, '-');
 if (customElements.get(TAG)) return;
 
@@ -31,7 +31,7 @@ var CSS = [
 '.app{max-width:560px;margin:0 auto;padding:0 16px calc(48px + env(safe-area-inset-bottom,0px))}',
 '.cols{display:flex;flex-direction:column;gap:16px}',
 '.col{display:contents}',
-'.hero{order:1}.tires{order:2}.roadcard{order:3}.list{order:4}#tiles{order:5}.logcard{order:6}',
+'.hero{order:1}.tires{order:2}#tiles{order:3}.roadcard{order:4}.list{order:5}.logcard{order:6}',
 '@media (min-width:1060px){.vtabs{flex:0 1 auto}.vtab{flex:0 0 auto;min-width:150px;padding:0 22px}.app{max-width:1160px}.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}.col{display:flex;flex-direction:column;gap:16px;min-width:0}#tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}',
 '.top{display:flex;align-items:center;gap:6px;height:58px}',
 '.iconbtn{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;color:var(--ink2)}',
@@ -609,7 +609,7 @@ class GaragePanel extends HTMLElement {
     if (this._err) html += '<div class="banner">' + esc(this._err) + '</div>';
     if (v.error) html += '<div class="banner">' + esc(v.error) + '</div>';
     else if (v.storage && v.storage.mounted === false) html += '<div class="banner">The garage folder isn\'t mounted, so nothing can be logged right now.</div>';
-    html += '<div class="cols"><div class="col">' + this._hero(v) + this._tiresCard(v) + this._road(v) + this._tiles() + '</div><div class="col">' +
+    html += '<div class="cols"><div class="col">' + this._hero(v) + this._tiresCard(v) + this._tiles() + this._road(v) + '</div><div class="col">' +
       this._list(v) + this._logCard(d.log || []) + '</div></div>';
     var y = this.shadowRoot.querySelector('.scroll').scrollTop;
     this._root.innerHTML = html;
