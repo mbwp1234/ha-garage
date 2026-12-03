@@ -334,7 +334,8 @@ def _track_learning(hass: HomeAssistant, entry: ConfigEntry, rt: GarageRuntime) 
     # Only while the engine runs: once at start, then at most every `every_h` hours.
     poll = gtirepoll.parse_config(cfg.get("poll"))
     if poll and rt.battery_entity:
-        last: dict[str, Any] = {"at": None, "busy": False}
+        # have: tires with a pressure since the engine started; tries: start reads asked so far.
+        last: dict[str, Any] = {"at": None, "busy": False, "have": set(), "tries": 0}
 
         async def ask_tires() -> None:
             if last["busy"]:
@@ -352,15 +353,25 @@ def _track_learning(hass: HomeAssistant, entry: ConfigEntry, rt: GarageRuntime) 
                     for pos, v in vals.items():
                         feed_tire(req["kind"], pos, v, req.get("unit"))
                         got += 1
+                        if req["kind"] == "psi":
+                            last["have"].add(pos)
                 if got:
                     last["at"] = dt_util.utcnow()
             finally:
                 last["busy"] = False
+            # Some tires not heard from yet (a parked sensor transmits rarely): ask again
+            # shortly, while the engine still runs, until all have answered.
+            gone = gtirepoll.missing(poll, last["have"])
+            if gone and last["tries"] < poll["retries"]:
+                last["tries"] += 1
+                _LOGGER.debug("Tire poll: no reading yet from %s, retry %s", sorted(gone), last["tries"])
+                entry.async_on_unload(async_call_later(hass, poll["retry_s"], retry_later))
 
         @callback
         def engine_watch(event) -> None:
             old_v, new_v = _num(event.data.get("old_state")), _num(event.data.get("new_state"))
             if gtirepoll.started(old_v, new_v):
+                last["have"], last["tries"] = set(), 0
                 # Give the module a moment to hear from all four sensors.
                 entry.async_on_unload(async_call_later(hass, poll["delay_s"], ask_later))
 
@@ -369,6 +380,12 @@ def _track_learning(hass: HomeAssistant, entry: ConfigEntry, rt: GarageRuntime) 
         @callback
         def ask_later(_now) -> None:
             hass.async_create_task(ask_tires())
+
+        @callback
+        def retry_later(_now) -> None:
+            v = _num(hass.states.get(rt.battery_entity))
+            if v is not None and v >= gtirepoll.RUNNING_V:      # never wake a parked vehicle
+                hass.async_create_task(ask_tires())
 
         @callback
         def still_running(_now) -> None:

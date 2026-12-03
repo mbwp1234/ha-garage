@@ -10,7 +10,7 @@ It never asks while the engine is off, so it never wakes a parked vehicle's modu
 settings.json "tires" -> "poll":
 
     {"url": "http://<dongle>", "password": "<admin password or empty>",
-     "every_h": 12, "delay_s": 60,
+     "every_h": 12, "delay_s": 60, "retry_s": 60, "retries": 10,
      "requests": [{"kind": "psi", "unit": "kPa", "cmd": "...", "init": "...",
                    "expr": {"fl": "...", "fr": "...", "rl": "...", "rr": "..."}}, ...]}
 
@@ -45,10 +45,24 @@ def parse_config(cfg: Any) -> dict[str, Any] | None:
     try:
         every = float(cfg.get("every_h", 12))
         delay = float(cfg.get("delay_s", 60))
+        retry = float(cfg.get("retry_s", 60))
+        retries = int(cfg.get("retries", 10))
     except (TypeError, ValueError):
         return None
     return {"url": cfg["url"].strip().rstrip("/"), "password": cfg.get("password") or "",
-            "every_h": max(1.0, every), "delay_s": max(0.0, delay), "requests": reqs}
+            "every_h": max(1.0, every), "delay_s": max(0.0, delay),
+            "retry_s": max(10.0, retry), "retries": max(0, retries), "requests": reqs}
+
+
+def missing(cfg: dict[str, Any], have: set[str]) -> set[str]:
+    """Tires the poll asks a pressure for and has not had one from since the engine started.
+
+    A TPMS module only knows a tire once that tire's sensor has transmitted, and a parked
+    sensor transmits rarely: a minute after a cold start some tires are still silent
+    (2026-12-03: FR and RL at 07:28, FL and RR not yet). So the start read is asked again
+    until every tire has answered or the retries run out."""
+    want = {p for r in cfg["requests"] if r["kind"] == "psi" for p in r["expr"]}
+    return want - have
 
 
 def started(old_v: float | None, new_v: float | None) -> bool:
