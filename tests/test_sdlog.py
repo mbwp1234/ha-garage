@@ -93,7 +93,7 @@ def test_it_is_wired_and_never_touches_live_states():
 
 
 def test_only_the_chart_sheets_are_filled():
-    assert "this._hist(ids, days, !haOnly)" in JS and "return self._sdFill(out)" in JS
+    assert "this._hist(ids, days, !haOnly)" in JS and "return self._sdFill(out, t0, ids)" in JS
     assert "type: 'garage/sdlog'" in JS
     assert "this._need(s, [be, t.audio, t.phone, t.place], 8, true)" in JS     # Parked: HA alone
     assert "this._hist([v.battery_entity, t.audio, t.phone, t.place], 8)" in JS  # Parked tile: HA alone
@@ -104,3 +104,59 @@ def test_the_integration_compiles():
     # finds, and every vehicle went down with it. Nothing else here imports __init__.py.
     for f in ROOT.glob("*.py"):
         compile(f.read_text(), str(f), "exec")
+
+
+# ------------------------------------------------------------------ dongle settings drift
+spec2 = importlib.util.spec_from_file_location("dongle", ROOT / "dongle.py")
+dg = importlib.util.module_from_spec(spec2); spec2.loader.exec_module(dg)
+BIN = (ROOT / "binary_sensor.py").read_text()
+
+
+def test_drift_names_only_the_expected_keys_that_changed():
+    exp = dg.parse_expect({"expect": {"data_logger": {"enabled": True, "format": "jsonl"},
+                                      "ha_webhooks": {"data_mode": "full"}, "_note": {"x": 1}, "bad": 3}})
+    assert set(exp) == {"data_logger", "ha_webhooks"}
+    good = {"data_logger": {"enabled": True, "format": "jsonl", "max_files": 9}, "ha_webhooks": {"data_mode": "full"}}
+    assert dg.drift(exp, good) == []
+    reset = {"data_logger": {"enabled": False, "format": "sqlite"}, "ha_webhooks": {"data_mode": "full"}}
+    assert dg.drift(exp, reset) == ["data_logger.enabled", "data_logger.format"]
+    assert dg.drift(exp, {"ha_webhooks": {"data_mode": "min"}}) == ["ha_webhooks.data_mode"]   # unanswered = unknown
+    assert dg.parse_expect(None) == {} and dg.parse_expect({"expect": []}) == {}
+
+
+def test_drift_check_is_wired_read_only_and_exposed():
+    assert "await _dongle_check(hass, rt, sd)" in INIT
+    block = INIT[INIT.index("async def _dongle_check"):INIT.index("SECRET_KEYS =")]
+    assert "session.get(" in block and ".put(" not in block and ".post(" not in block
+    assert "DongleSettings(rt)" in BIN and '"drift": self.rt.dongle_drift' in BIN
+
+
+def test_the_panel_never_receives_a_password():
+    assert '"settings": _public_settings(settings)' in INIT
+    ns = {}
+    src = INIT[INIT.index("SECRET_KEYS ="):INIT.index("def _sd_convert")]
+    exec("from typing import Any\n" + src, ns)
+    got = ns["_public_settings"]({"tires": {"poll": {"url": "u", "password": "pw"}},
+                                  "sdlog": {"Password": "x", "map": {"A": "s"}}, "l": [{"token": 1, "k": 2}]})
+    assert got == {"tires": {"poll": {"url": "u"}}, "sdlog": {"map": {"A": "s"}}, "l": [{"k": 2}]}
+    assert "pw" not in json.dumps(got)
+
+
+def test_long_windows_read_one_reading_per_minute(tmp_path):
+    t = datetime(2026, 12, 3, 12, 0, tzinfo=UTC).timestamp()
+    rows = [[t + i * 2, "LV_V", 14.0 + i / 1000] for i in range(300)]   # 10 minutes at 2 s
+    sd.append_rows(tmp_path, rows, UTC)
+    fine = sd.read_window(tmp_path, {"LV_V"}, t - 1, t + 3600, UTC)["LV_V"]
+    coarse = sd.read_window(tmp_path, {"LV_V"}, t - 3 * 86400, t + 3600, UTC)["LV_V"]
+    assert len(fine) == 300 and len(coarse) == 10
+    assert coarse[-1] == fine[-1]                                           # each minute's last reading
+    assert (tmp_path / "sdlog" / "min" / "2026-12-03.json").is_file()
+    sd.append_rows(tmp_path, [[t + 900, "LV_V", 12.0]], UTC)               # the day grew: rebuilt
+    import os; os.utime(tmp_path / "sdlog" / "2026-12-03.jsonl", (t + 10**6, t + 10**6))
+    assert sd.read_window(tmp_path, {"LV_V"}, t - 3 * 86400, t + 3600, UTC)["LV_V"][-1] == [t + 900, 12.0]
+
+
+def test_the_card_covers_the_time_before_the_recorder_begins():
+    assert "self._sdFill(out, t0, ids)" in JS
+    assert "if (t0 != null && first - t0 > 3600000) g.unshift([t0, first]);" in JS
+    assert "if (!out[id].length) delete out[id];" in JS                   # nothing either side stays absent

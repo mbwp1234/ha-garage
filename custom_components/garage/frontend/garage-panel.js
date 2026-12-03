@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.16.1';
+var VERSION = '0.17.0';
 var TAG = 'garage-panel-' + VERSION.replace(/\./g, '-');
 if (customElements.get(TAG)) return;
 
@@ -1486,7 +1486,7 @@ class GaragePanel extends HTMLElement {
       });
       return out;
     });
-    if (fill) { var self = this; p = p.then(function (out) { return self._sdFill(out); }); }
+    if (fill) { var self = this, t0 = Date.parse(start); p = p.then(function (out) { return self._sdFill(out, t0, ids); }); }
     this._hc[key] = { at: Date.now(), p: p };
     p.catch(function () { /* the sheet says so */ });
     return p;
@@ -1509,19 +1509,28 @@ class GaragePanel extends HTMLElement {
   /* Put the card's readings inside HA's gaps. A card point is a row like any other plus 'sd'.
      HA's own "unavailable" row is dropped where the card filled the span, so the line runs on;
      where the card has nothing for 45 minutes either (parked), _runs still splits it there. */
-  async _sdFill(out) {
+  /* Before HA's recorder begins (it keeps ~10 days) the whole stretch is a gap too: past that,
+     the card is the only history there is. */
+  async _sdFill(out, t0, ids) {
     var v = this._data && this._data.vehicle;
     if (!v || !v.sdlog || !v.sdlog.length) return out;
     var now = Date.now(), spans = {}, any = false, self = this;
-    Object.keys(out).forEach(function (id) {
+    (ids || Object.keys(out)).forEach(function (id) {
       if (v.sdlog.indexOf(id) < 0) return;
-      var g = self._gaps(out[id], now);
+      var s = out[id] || (out[id] = []);
+      var g = self._gaps(s, now);
+      var first = s.length ? s[0][0] : now;
+      if (t0 != null && first - t0 > 3600000) g.unshift([t0, first]);
       if (g.length) { spans[id] = g; any = true; }
     });
-    if (!any) return out;
+    var tidy = function () {   /* an entity HA had nothing for and the card neither stays absent */
+      Object.keys(out).forEach(function (id) { if (!out[id].length) delete out[id]; });
+      return out;
+    };
+    if (!any) return tidy();
     var r;
     try { r = await this._hass.callWS({ type: 'garage/sdlog', entry_id: v.entry_id, spans: spans }); }
-    catch (e) { return out; }
+    catch (e) { return tidy(); }
     var pts = (r && r.points) || {};
     Object.keys(pts).forEach(function (id) {
       var add = pts[id].map(function (q) { return [q[0], q[1], String(q[1]), 'sd']; });
@@ -1534,7 +1543,7 @@ class GaragePanel extends HTMLElement {
       });
       out[id] = keep.concat(add).sort(function (a, b) { return a[0] - b[0]; });
     });
-    return out;
+    return tidy();
   }
 
   /* History for the open sheet: null while it loads, then the map. */

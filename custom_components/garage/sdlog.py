@@ -209,23 +209,59 @@ def write_state(root: Path, state: dict[str, Any]) -> None:
     tmp.replace(p)
 
 
+LONG_S = 2 * 86400         # a span longer than this reads the per-minute summaries
+
+
+def _day_rows(p: Path):
+    with open(p, encoding="utf-8") as fh:
+        for line in fh:
+            try:
+                t, name, v = json.loads(line)
+            except (ValueError, TypeError):
+                continue
+            if _num(t) and _num(v):
+                yield float(t), name, float(v)
+
+
+def minute_rows(root: Path, day: str) -> list[list[Any]]:
+    """The day's rows, the last reading of each parameter in each minute. Cached beside the
+    day's file (`sdlog/min/<day>.json`) and rebuilt when the day file is newer: a 90-day chart
+    reads 90 small files instead of every 2-second sample."""
+    src = root / DIR / f"{day}.jsonl"
+    if not src.is_file():
+        return []
+    dst = root / DIR / "min" / f"{day}.json"
+    try:
+        if dst.stat().st_mtime >= src.stat().st_mtime:
+            return json.loads(dst.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    last: dict[tuple[str, int], list[Any]] = {}
+    for t, name, v in _day_rows(src):
+        last[(name, int(t // 60))] = [t, name, v]
+    rows = sorted(last.values(), key=lambda r: r[0])
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_suffix(".tmp")
+    tmp.write_text(json.dumps(rows, separators=(",", ":")), encoding="utf-8")
+    tmp.replace(dst)
+    return rows
+
+
 def read_window(root: Path, params: set[str], start_s: float, end_s: float, tz) -> dict[str, list[list[float]]]:
-    """{PARAM: [[epoch_s, value], ...]} strictly inside (start, end), sorted, duplicates dropped."""
+    """{PARAM: [[epoch_s, value], ...]} strictly inside (start, end), sorted, duplicates dropped.
+    Over LONG_S the answer is one reading per minute (a chart can't show finer anyway)."""
     out: dict[str, dict[float, float]] = {p: {} for p in params}
+    coarse = end_s - start_s > LONG_S
     d0 = datetime.fromtimestamp(start_s, tz).date()
     d1 = datetime.fromtimestamp(end_s, tz).date()
     day = d0
     while day <= d1:
         p = root / DIR / f"{day.isoformat()}.jsonl"
         if p.is_file():
-            with open(p, encoding="utf-8") as fh:
-                for line in fh:
-                    try:
-                        t, name, v = json.loads(line)
-                    except (ValueError, TypeError):
-                        continue
-                    if name in out and start_s < t < end_s and _num(v):
-                        out[name][float(t)] = float(v)
+            rows = minute_rows(root, day.isoformat()) if coarse else _day_rows(p)
+            for t, name, v in rows:
+                if name in out and start_s < t < end_s:
+                    out[name][float(t)] = float(v)
         day = date_add(day, 1)
     return {k: sorted([t, v] for t, v in d.items()) for k, d in out.items()}
 

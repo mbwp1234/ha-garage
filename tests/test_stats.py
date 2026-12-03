@@ -14,24 +14,52 @@ _SPEC.loader.exec_module(stats)
 TANK = 80.0
 
 
-def test_slosh_is_not_a_refuel():
-    s = stats.empty()
-    stats.on_fuel(s, 40.0, 1000, "t1", TANK)
-    assert stats.on_fuel(s, 43.5, 1001, "t2", TANK) is None
-    assert s["refuels"] == [] and s["fuel_last"]["litres"] == 43.5
+from datetime import datetime, timedelta, timezone
+
+T0 = datetime(2026, 12, 2, 7, 0, tzinfo=timezone.utc)
 
 
-def test_a_fill_up_is_recorded_with_before_and_after():
+def at(minutes: float) -> str:
+    return (T0 + timedelta(minutes=minutes)).isoformat(timespec="seconds")
+
+
+def drive(s, t, levels, odo):
+    """Readings 15 s apart from minute t, as the dongle sends them while the engine runs."""
+    ev = None
+    for i, l in enumerate(levels):
+        ev = stats.on_fuel(s, l, odo, at(t + i * 0.25), TANK) or ev
+    return ev
+
+
+def test_slosh_while_driving_is_never_a_fill_up():
+    # 2026-12-02 07:50-08:10, real readings: a low tank swinging 6.5-24 L at 15 s intervals.
     s = stats.empty()
-    stats.on_fuel(s, 20.0, 1000, "t1", TANK)
-    ev = stats.on_fuel(s, 78.0, 1002, "t2", TANK)
-    assert ev == {"at": "t2", "odometer": 1002, "before": 20.0, "after": 78.0}
+    seq = [16.5, 18.5, 11, 18, 17, 15, 16.5, 18.5, 19, 24, 16.5, 17, 17.5, 18, 16, 18, 12, 10, 16,
+           14.5, 15, 14.5, 15.5, 17.5, 14, 13, 11, 20.5, 13, 16.5, 17.5, 16.5, 16, 15.5, 17.5, 11.5,
+           21.5, 11, 15.5, 17.5, 15, 14, 12.5, 12, 14.5, 10, 16.5, 14, 8.5, 13, 6.5, 16, 17, 11]
+    assert drive(s, 0, seq, 85430) is None
+    assert s["refuels"] == []
+    assert 13 <= s["fuel_last"]["litres"] <= 17        # the level is a median, not the last swing
+
+
+def test_a_fill_up_needs_a_stop_and_a_level_that_holds():
+    s = stats.empty()
+    drive(s, 0, [20, 21, 19, 20], 1000)
+    ev = drive(s, 10, [78, 77.5, 78.5, 78], 1002)       # engine off 9 min, then a full tank
+    assert ev == {"at": at(10), "odometer": 1002, "before": 20.0, "after": 78.0}
+
+
+def test_a_rise_across_a_stop_that_does_not_hold_is_dropped():
+    s = stats.empty()
+    drive(s, 0, [20, 21, 19, 20], 1000)
+    assert drive(s, 10, [34, 20, 19, 21], 1002) is None  # one sloshy first reading after a stop
+    assert s["refuels"] == []
 
 
 def test_economy_needs_a_quarter_tank_and_is_none_before():
     s = stats.empty()
-    stats.on_fuel(s, 10.0, 1000, "t1", TANK)
-    stats.on_fuel(s, 78.0, 1000, "t2", TANK)
+    drive(s, 0, [10.0] * 4, 1000)
+    drive(s, 10, [78.0] * 4, 1000)
     assert stats.economy(s, TANK, 1050, 74.0)["mpg"] is None          # 4 L used: not enough
     # 37.854 L = 10 gal used over 200 mi -> 20 mpg, from the open segment
     e = stats.economy(s, TANK, 1200, 78.0 - 37.854)
@@ -40,14 +68,27 @@ def test_economy_needs_a_quarter_tank_and_is_none_before():
 
 def test_economy_from_closed_segments_weighted_by_miles():
     s = stats.empty()
-    stats.on_fuel(s, 10.0, 0, "a", TANK)
-    stats.on_fuel(s, 78.0, 0, "b", TANK)            # fill 1
-    stats.on_fuel(s, 78.0 - 37.854, 200, "c", TANK)
-    stats.on_fuel(s, 78.0, 200, "d", TANK)          # fill 2: 10 gal over 200 mi
-    stats.on_fuel(s, 78.0 - 37.854, 500, "e", TANK)
-    stats.on_fuel(s, 78.0, 500, "f", TANK)          # fill 3: 10 gal over 300 mi
+    drive(s, 0, [10.0] * 4, 0)
+    drive(s, 10, [78.0] * 4, 0)                          # fill 1
+    drive(s, 20, [78.0 - 37.854] * 4, 200)
+    drive(s, 30, [78.0] * 4, 200)                        # fill 2: 10 gal over 200 mi
+    drive(s, 40, [78.0 - 37.854] * 4, 500)
+    drive(s, 50, [78.0] * 4, 500)                        # fill 3: 10 gal over 300 mi
     e = stats.economy(s, TANK)
-    assert e["segments"] == 2 and e["mpg"] == 25.0  # 500 mi / 20 gal
+    assert e["segments"] == 2 and e["mpg"] == 25.0      # 500 mi / 20 gal
+
+
+def test_old_slosh_fill_ups_are_cleared_once():
+    s = {"version": 1, "rest": [], "refuels": [
+        {"at": "2026-12-02T12:58:18+00:00", "odometer": 85431.9, "before": 11, "after": 20.5},
+        {"at": "2026-12-02T13:00:48+00:00", "odometer": 85434, "before": 11.5, "after": 21.5},
+        {"at": "2026-12-02T13:05:03+00:00", "odometer": 85437.1, "before": 6.5, "after": 16},
+        {"at": "2026-12-02T21:24:58+00:00", "odometer": 85452.4, "before": 12, "after": 73}]}
+    stats.clean(s)
+    assert [r["after"] for r in s["refuels"]] == [73] and s["version"] == 2
+    s["refuels"].insert(0, {"at": "2026-12-02T21:00:00+00:00", "odometer": 1, "before": 1, "after": 20})
+    stats.clean(s)                                       # version 2: never again
+    assert len(s["refuels"]) == 2
 
 
 def test_battery_rest_rejects_nonsense():
