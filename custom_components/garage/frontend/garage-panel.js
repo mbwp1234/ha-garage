@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.15.1';
+var VERSION = '0.16.0';
 var TAG = 'garage-panel-' + VERSION.replace(/\./g, '-');
 if (customElements.get(TAG)) return;
 
@@ -1463,11 +1463,13 @@ class GaragePanel extends HTMLElement {
      item it bears on, and the sensor's own history in HA. A reading that is missing is
      hatched, never drawn as a zero; a window still loading is a plain box, not a hatch. */
 
-  async _hist(ids, days) {
+  /* fill: also draw what the dongle's SD card recorded where HA has nothing (garage/sdlog).
+     Only the tile-sheet charts ask for it; the Parked tile reads HA alone. */
+  async _hist(ids, days, fill) {
     ids = ids.filter(Boolean);
     if (!ids.length) return {};
     this._hc = this._hc || {};
-    var key = ids.join(',') + '|' + days;
+    var key = ids.join(',') + '|' + days + (fill ? '|sd' : '');
     var c = this._hc[key];
     if (c && Date.now() - c.at < 120000) return c.p;
     var start = new Date(Date.now() - days * 86400000).toISOString();
@@ -1484,20 +1486,66 @@ class GaragePanel extends HTMLElement {
       });
       return out;
     });
+    if (fill) { var self = this; p = p.then(function (out) { return self._sdFill(out); }); }
     this._hc[key] = { at: Date.now(), p: p };
     p.catch(function () { /* the sheet says so */ });
     return p;
   }
 
+  /* Spans where a series reads unavailable/unknown for over a minute: [[a, b], ...] in ms. */
+  _gaps(s, now) {
+    var out = [];
+    for (var i = 0; i < (s || []).length; i++) {
+      if (s[i][1] !== null) continue;
+      var j = i + 1;
+      while (j < s.length && s[j][1] === null) j++;
+      var b = j < s.length ? s[j][0] : now;
+      if (b - s[i][0] > 60000) out.push([s[i][0], b]);
+      i = j - 1;
+    }
+    return out;
+  }
+
+  /* Put the card's readings inside HA's gaps. A card point is a row like any other plus 'sd'.
+     HA's own "unavailable" row is dropped where the card filled the span, so the line runs on;
+     where the card has nothing for 45 minutes either (parked), _runs still splits it there. */
+  async _sdFill(out) {
+    var v = this._data && this._data.vehicle;
+    if (!v || !v.sdlog || !v.sdlog.length) return out;
+    var now = Date.now(), spans = {}, any = false, self = this;
+    Object.keys(out).forEach(function (id) {
+      if (v.sdlog.indexOf(id) < 0) return;
+      var g = self._gaps(out[id], now);
+      if (g.length) { spans[id] = g; any = true; }
+    });
+    if (!any) return out;
+    var r;
+    try { r = await this._hass.callWS({ type: 'garage/sdlog', entry_id: v.entry_id, spans: spans }); }
+    catch (e) { return out; }
+    var pts = (r && r.points) || {};
+    Object.keys(pts).forEach(function (id) {
+      var add = pts[id].map(function (q) { return [q[0], q[1], String(q[1]), 'sd']; });
+      if (!add.length) return;
+      var filled = (spans[id] || []).filter(function (g) {
+        return add.some(function (q) { return q[0] > g[0] && q[0] < g[1]; });
+      });
+      var keep = out[id].filter(function (r) {
+        return r[1] !== null || !filled.some(function (g) { return r[0] >= g[0] && r[0] < g[1]; });
+      });
+      out[id] = keep.concat(add).sort(function (a, b) { return a[0] - b[0]; });
+    });
+    return out;
+  }
+
   /* History for the open sheet: null while it loads, then the map. */
-  _need(s, ids, days) {
+  _need(s, ids, days, haOnly) {
     ids = ids.filter(Boolean);
     var key = ids.join(',') + '|' + days;
     if (s.hk === key) return s.h;
     if (s.loading === key) return null;
     s.loading = key;
     var self = this;
-    this._hist(ids, days).then(function (h) {
+    this._hist(ids, days, !haOnly).then(function (h) {
       if (self._sheet !== s) return;
       s.h = h; s.hk = key; s.loading = null; self._renderSheet(true);
     }, function () {
@@ -2067,7 +2115,7 @@ class GaragePanel extends HTMLElement {
     var v = this._data.vehicle, be = v.battery_entity;
     if (!be) return this._big('—', 'no dongle') + this._nodata('Needs the dongle’s voltage sensor.');
     if (!t.phone || !t.audio) return this._big('—', 'no phone') + this._nodata('Needs the phone’s location and audio-output sensors.');
-    var h = this._need(s, [be, t.audio, t.phone, t.place], 8);
+    var h = this._need(s, [be, t.audio, t.phone, t.place], 8, true);   // parked: HA alone, like the tile
     if (h === null) return this._big('…', '') + this._loading();
     var spans = parkSpans(h[be], h[t.audio], h[t.phone], t.place ? h[t.place] : [], Date.now());
     var stops = spans.filter(function (x) { return x[0] !== 'drive'; });

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import logging
 import re
 import time
@@ -60,6 +61,7 @@ from . import export as gexport
 from . import stats as gstats
 from . import tires as gtires
 from . import tirepoll as gtirepoll
+from . import sdlog as gsdlog
 from .store import RECEIPT_TYPES, GarageError, GarageStore, NotFound, StoreConfig
 
 _LOGGER = logging.getLogger(__name__)
@@ -99,6 +101,7 @@ class GarageRuntime:
     assumed_mpg: float | None = None
     points: list[list[Any]] = field(default_factory=list)
     tire_cfg: dict[str, Any] = field(default_factory=dict)   # settings.json "tires"
+    sdlog: dict[str, Any] | None = None                      # parsed settings.json "sdlog"
 
     def tire_summary(self) -> dict[str, Any]:
         c = self.tire_cfg or {}
@@ -398,6 +401,50 @@ def _track_learning(hass: HomeAssistant, entry: ConfigEntry, rt: GarageRuntime) 
         entry.async_on_unload(async_track_state_change_event(hass, [rt.battery_entity], engine_watch))
         entry.async_on_unload(async_track_time_interval(hass, still_running, timedelta(minutes=15)))
 
+    # The dongle's SD-card log, copied onto the share to fill the charts' gaps (sdlog.py).
+    # Pulled a few minutes after the engine stops and hourly while parked; never while the
+    # engine runs, so it never competes with the dongle's own polling or the tire reads.
+    try:
+        sd_settings = (await hass.async_add_executor_job(store.settings)).get("sdlog")
+    except GarageError:
+        sd_settings = None
+    rt.sdlog = gsdlog.parse_config(sd_settings, cfg.get("poll"))
+    if rt.sdlog and rt.battery_entity:
+        sd = rt.sdlog
+        busy = {"on": False}
+
+        async def pull_sd() -> None:
+            if busy["on"]:
+                return
+            busy["on"] = True
+            try:
+                n = await _sd_pull(hass, rt, sd)
+                if n:
+                    _LOGGER.debug("Garage %s: %s card-log rows copied", rt.name, n)
+            except Exception as err:      # away from home, asleep, busy: the next pull catches up
+                _LOGGER.debug("Garage %s: card-log pull failed: %s", rt.name, err)
+            finally:
+                busy["on"] = False
+
+        def running() -> bool:
+            v = _num(hass.states.get(rt.battery_entity))
+            return v is not None and v >= gtirepoll.RUNNING_V
+
+        @callback
+        def pull_later(_now) -> None:
+            if not running():
+                hass.async_create_task(pull_sd())
+
+        @callback
+        def sd_engine_watch(event) -> None:
+            old_v, new_v = _num(event.data.get("old_state")), _num(event.data.get("new_state"))
+            if old_v is not None and old_v >= gtirepoll.RUNNING_V and (new_v is None or new_v < gtirepoll.RUNNING_V):
+                entry.async_on_unload(async_call_later(hass, sd["after_stop_s"], pull_later))
+
+        entry.async_on_unload(async_track_state_change_event(hass, [rt.battery_entity], sd_engine_watch))
+        entry.async_on_unload(async_track_time_interval(hass, pull_later, timedelta(minutes=sd["every_min"])))
+        entry.async_on_unload(async_call_later(hass, 300, pull_later))
+
 
 # ------------------------------------------------------------------ panel, API, services
 
@@ -427,6 +474,7 @@ async def _async_register_globals(hass: HomeAssistant) -> None:
         websocket_api.async_register_command(hass, ws_export)
         websocket_api.async_register_command(hass, ws_odometer)
         websocket_api.async_register_command(hass, ws_tire_repaired)
+        websocket_api.async_register_command(hass, ws_sdlog)
         hass.http.register_view(GarageImageView())
         hass.http.register_view(GarageRecordView())
         hass.http.register_view(GarageReceiptView())
@@ -487,7 +535,88 @@ def snapshot(rt: GarageRuntime) -> dict[str, Any]:
         "refuels": (rt.stats.get("refuels") or [])[-12:], "rest": (rt.stats.get("rest") or [])[-40:],
         "items": [s.as_dict() for s in rt.statuses],
         "tires": rt.tire_summary(),
+        # Entities whose gaps the card log can fill (the panel asks garage/sdlog for those).
+        "sdlog": sorted(set(rt.sdlog["map"].values())) if rt.sdlog else [],
     }
+
+
+async def _sd_pull(hass: HomeAssistant, rt: GarageRuntime, sd: dict[str, Any]) -> int:
+    """Copy new card-log rows onto the share. Returns how many rows were written."""
+    import aiohttp
+
+    session = async_get_clientsession(hass)
+    hdrs = gsdlog.headers(sd["password"])
+    tmo = aiohttp.ClientTimeout(total=20)
+
+    async def get(path: str) -> tuple[int, str]:
+        async with session.get(sd["url"] + path, headers=hdrs, timeout=tmo) as resp:
+            return resp.status, await resp.text()
+
+    def as_json(st_text):
+        st, text = st_text
+        if st != 200:
+            return None
+        try:
+            return json.loads(text)
+        except ValueError:
+            return None
+
+    root = rt.store.root
+    state = await hass.async_add_executor_job(gsdlog.read_state, root)
+    listing = as_json(await get("/api/fs/list?path=/sd/logs"))
+    if listing is None:
+        return 0
+    cursor = state.get("cursor")
+    if not gsdlog.cursor_file_alive(cursor, listing):
+        if cursor:
+            _LOGGER.warning("Garage %s: the card rolled past the last copied file; some rows were lost", rt.name)
+        cursor = gsdlog.first_cursor(listing)
+    if not cursor:
+        return 0
+    st, text = await get("/api/fs/download?path=/sd/logs/clock.jsonl")
+    journal = gsdlog.parse_journal(text) if st == 200 else {}
+    offset = gsdlog.rtc_offset_ms(as_json(await get("/api/rtc")), dt_util.utcnow())
+    units = dict(state.get("units") or {})
+    cfgj = as_json(await get("/api/autopid/config"))
+    for row in (cfgj or {}).get("pids", []) if isinstance(cfgj, dict) else []:
+        for p in row.get("parameters") or []:
+            if isinstance(p, dict) and p.get("name"):
+                units[p["name"]] = p.get("unit") or ""
+    units.setdefault("batt_voltage", "V")
+    tz = dt_util.DEFAULT_TIME_ZONE
+    total, file = 0, None
+    for _ in range(gsdlog.MAX_PAGES):
+        st, text = await get(f"/api/logger/export?stream=params&since={cursor}&limit={gsdlog.PAGE_ROWS}")
+        if st != 200:
+            break
+        rows, nxt, more, file = gsdlog.parse_page(text, file, journal, offset)
+        if rows:
+            total += await hass.async_add_executor_job(gsdlog.append_rows, root, rows, tz)
+        if not nxt or nxt == cursor:
+            break
+        cursor = nxt
+        # Saved after every page: a pull cut short never copies the same rows twice.
+        state.update(cursor=cursor, units=units, pulled_at=dt_util.utcnow().isoformat(),
+                     rows=int(state.get("rows") or 0) + len(rows))
+        await hass.async_add_executor_job(gsdlog.write_state, root, state)
+        if not more:
+            break
+    return total
+
+
+def _sd_convert(v: float, src: str | None, dst: str | None) -> float | None:
+    """A card value in the entity's unit. None when the two units can't be matched: a chart
+    with the wrong unit is worse than a gap."""
+    if (src or "") == (dst or ""):
+        return v
+    if not src or not dst:
+        return None
+    from homeassistant.util import unit_conversion as uc
+    for conv in (uc.TemperatureConverter, uc.DistanceConverter, uc.VolumeConverter,
+                 uc.PressureConverter, uc.SpeedConverter, uc.ElectricPotentialConverter):
+        if src in conv.VALID_UNITS and dst in conv.VALID_UNITS:
+            return conv.convert(v, src, dst)
+    return None
 
 
 def _items_arg(rt: GarageRuntime, raw: list[Any]) -> list[dict[str, Any]]:
@@ -880,3 +1009,48 @@ class GarageReceiptUploadView(HomeAssistantView):
         except GarageError as err:
             return self.json_message(str(err), err.status)
         return self.json({"name": name})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "garage/sdlog", vol.Optional("entry_id"): str,
+                                  vol.Required("spans"): {str: [[vol.Coerce(float)]]}})
+@websocket_api.async_response
+async def ws_sdlog(hass, connection, msg):
+    """What the card recorded inside spans where HA had no reading.
+
+    spans: {entity_id: [[start_ms, end_ms], ...]} -> {"points": {entity_id: [[ms, value], ...]}},
+    values in the entity's own unit. Read-only: nothing here touches an HA state."""
+    try:
+        rt = _rt(hass, msg.get("entry_id"))
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "not_found", str(err))
+        return
+    sd = rt.sdlog
+    if not sd:
+        connection.send_result(msg["id"], {"points": {}})
+        return
+    by_entity = {e: p for p, e in sd["map"].items()}
+    state = await hass.async_add_executor_job(gsdlog.read_state, rt.store.root)
+    units = state.get("units") or {}
+    tz = dt_util.DEFAULT_TIME_ZONE
+    out: dict[str, list[list[float]]] = {}
+    for ent, spans in (msg["spans"] or {}).items():
+        param = by_entity.get(ent)
+        st = hass.states.get(ent)
+        if not param or not isinstance(spans, list):
+            continue
+        dst = (st.attributes or {}).get("unit_of_measurement") if st else None
+        src = units.get(param)
+        pts: list[list[float]] = []
+        for sp in spans[:200]:
+            if len(sp) != 2 or sp[1] <= sp[0]:
+                continue
+            got = await hass.async_add_executor_job(gsdlog.read_window, rt.store.root, {param},
+                                                    sp[0] / 1000.0, sp[1] / 1000.0, tz)
+            for t, v in got.get(param, []):
+                cv_ = _sd_convert(v, src, dst)
+                if cv_ is None:
+                    break
+                pts.append([round(t * 1000), cv_])
+        if pts:
+            out[ent] = gsdlog.thin(pts)
+    connection.send_result(msg["id"], {"points": out})
