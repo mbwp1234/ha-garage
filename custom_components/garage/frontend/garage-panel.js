@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.14.0';
+var VERSION = '0.15.0';
 var TAG = 'garage-panel-' + VERSION.replace(/\./g, '-');
 if (customElements.get(TAG)) return;
 
@@ -35,6 +35,7 @@ var CSS = [
 '@media (min-width:1060px){.vtabs{flex:0 1 auto}.vtab{flex:0 0 auto;min-width:150px;padding:0 22px}.app{max-width:1160px}.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}.col{display:flex;flex-direction:column;gap:16px;min-width:0}#tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}',
 '.top{display:flex;align-items:center;gap:6px;height:58px}',
 '.iconbtn{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;color:var(--ink2)}',
+'.homeorb .orb{width:26px;height:26px;border-radius:9px;background:linear-gradient(160deg,#4F6FC9 0%,#8C7CD6 55%,#F2A47A 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}',
 '.title{padding:2px 4px 18px}',
 '.vtabs{flex:1;display:flex;gap:8px;min-width:0}',
 '.vtab{flex:1;min-width:0;height:44px;border-radius:22px;background:var(--card);border:1px solid var(--edge);font-size:14px;font-weight:650;color:var(--ink2);display:flex;align-items:center;justify-content:center;gap:8px}',
@@ -740,7 +741,7 @@ class GaragePanel extends HTMLElement {
   _render() {
     if (!this._root) return;
     var d = this._data;
-    var head = '<div class="top">' + (this._narrow ? '<button class="iconbtn" data-act="menu" aria-label="Menu">' + I.menu + '</button>' : '') + this._tabs(d) + '</div>';
+    var head = '<div class="top">' + (this._narrow ? '<button class="iconbtn" data-act="menu" aria-label="Menu">' + I.menu + '</button><button class="iconbtn homeorb" data-act="home" aria-label="Home"><span class="orb" aria-hidden="true"></span></button>' : '') + this._tabs(d) + '</div>';
     if (!d) {
       this._root.innerHTML = head + (this._err ? '<div class="banner">' + esc(this._err) + '</div>' : '');
       return;
@@ -2530,6 +2531,16 @@ class GaragePanel extends HTMLElement {
     var a = el.dataset.act, n = el.dataset.n ? +el.dataset.n : null;
     if (a !== 'del') this._armed = null;
     if (a === 'menu') { this.dispatchEvent(new Event('hass-toggle-menu', { bubbles: true, composed: true })); return; }
+    /* The house's way home (0.15.0): the Home orb the other apps lead their dock with.
+       Garage has no tab bar, so it sits beside the menu button and moves HA's own
+       router back to Skylight, the way HA's navigate() does. */
+    if (a === 'home') {
+      history.pushState(null, '', '/skylight-phone');
+      var ev = new Event('location-changed', { bubbles: true, composed: true });
+      ev.detail = { replace: false };
+      window.dispatchEvent(ev);
+      return;
+    }
     if (a === 'veh') {
       var id = el.dataset.id;
       if (this._data && this._data.vehicle && this._data.vehicle.entry_id === id) return;
