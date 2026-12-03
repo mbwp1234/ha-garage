@@ -1,0 +1,123 @@
+{
+  "id": "seadoo_spark_900ace",
+  "title": "Sea-Doo Spark 900 ACE (2014–)",
+  "source": "Transcribed from the 2022 Sea-Doo Spark Series Operator's Guide (BRP 219002220), Maintenance Schedule pp. 100–102 and Engine Oil p. 103. Fresh-water use: the salt-water rinse and monthly anti-corrosion items are left out.",
+  "unit": "h",
+  "notes": [
+    "Whichever comes first: engine hours or time.",
+    "Read the hours off the gauge's hour meter."
+  ],
+  "zones": {
+    "engine": "Engine",
+    "pump": "Jet pump",
+    "hull": "Hull"
+  },
+  "items": [
+    {
+      "n": 1,
+      "id": "oil",
+      "name": "Engine oil & filter",
+      "short": "Oil",
+      "kind": "change",
+      "zone": "engine",
+      "normal": 100,
+      "months": 12,
+      "spec": [
+        "XPS 4T 5W-40 synthetic blend (or a 5W-40 4-stroke synthetic, API SJ/SL/SM/SN)",
+        "3.0 L (3.2 US qt) with filter"
+      ],
+      "notes": [
+        "BRP's interval: every year at pre-season or 100 hours. Doing it at winterizing keeps acidic used oil out of the engine over the winter."
+      ],
+      "parts": [],
+      "torque": []
+    },
+    {
+      "n": 2,
+      "id": "check",
+      "name": "Yearly check",
+      "short": "Check",
+      "kind": "inspect",
+      "zone": "pump",
+      "normal": 100,
+      "months": 12,
+      "spec": [],
+      "notes": [
+        "Fault codes, sacrificial anode, engine rubber mounts.",
+        "Cooling system: coolant level, hoses and fasteners.",
+        "Throttle body to intake manifold, air intake hoses and clamps.",
+        "Spark plugs and ignition coils (inspect).",
+        "Impeller, boot and wear ring: deep scratches, nicks, grooves. Impeller cover: signs of water intrusion.",
+        "Steering cable, reverse gate bushing (if equipped).",
+        "Fuel cap, filler neck, tank, straps, lines: leaks.",
+        "Carbon ring and driveshaft bellows: black carbon dust or water spray."
+      ],
+      "parts": [],
+      "torque": []
+    },
+    {
+      "n": 3,
+      "id": "winterize",
+      "name": "Winterize",
+      "short": "Winterize",
+      "kind": "change",
+      "zone": "hull",
+      "normal": null,
+      "months": 12,
+      "spec": [],
+      "notes": [
+        "Every fall: fuel stabilizer, flush and drain the exhaust and cooling, fog the cylinders through the spark plug holes, anti-seize on the plugs, battery off and charged."
+      ],
+      "parts": [],
+      "torque": []
+    },
+    {
+      "n": 4,
+      "id": "plugs",
+      "name": "Spark plugs",
+      "short": "Plugs",
+      "kind": "change",
+      "zone": "engine",
+      "normal": 200,
+      "months": 24,
+      "spec": [],
+      "notes": [
+        "Anti-seize on the threads; torque with an approved spark plug socket."
+      ],
+      "parts": [],
+      "torque": []
+    },
+    {
+      "n": 5,
+      "id": "splines",
+      "name": "Pump splines & bearing",
+      "short": "Splines",
+      "kind": "grease",
+      "zone": "pump",
+      "normal": 200,
+      "months": 24,
+      "spec": [],
+      "notes": [
+        "Verify and lubricate the splines of the driveshaft and impeller.",
+        "Spin the impeller by hand: radial play or noise means the jet pump bearing is going.",
+        "Inspect the flame arrestor."
+      ],
+      "parts": [],
+      "torque": []
+    },
+    {
+      "n": 6,
+      "id": "coolant",
+      "name": "Coolant",
+      "short": "Coolant",
+      "kind": "change",
+      "zone": "engine",
+      "normal": 300,
+      "months": 60,
+      "spec": [],
+      "notes": [],
+      "parts": [],
+      "torque": []
+    }
+  ]
+}

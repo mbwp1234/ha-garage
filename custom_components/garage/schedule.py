@@ -53,8 +53,14 @@ def load_schedule(schedule_id: str) -> dict[str, Any]:
     return data
 
 
-def soon_window(interval: int) -> tuple[int, int]:
-    """(miles, days) before the due point that count as 'soon'. Scales with the interval."""
+def soon_window(interval: int | None, unit: str = "mi") -> tuple[float, int]:
+    """(distance, days) before the due point that count as 'soon'. Scales with the interval.
+    Engine hours are a different scale: a tenth of the interval, at least 5 h. An item
+    with no distance interval at all (winterize: time only) is soon 30 days out."""
+    if interval is None:
+        return 0, 30
+    if unit == "h":
+        return max(5, round(interval * 0.1)), 30
     if interval <= 5000:
         return 500, 30
     if interval <= 25000:
@@ -66,14 +72,17 @@ def soon_window(interval: int) -> tuple[int, int]:
     return 3000, 90
 
 
-def effective_interval(item: dict[str, Any], profile: str) -> int:
+def effective_interval(item: dict[str, Any], profile: str) -> int | None:
+    """None for an item that runs on time alone (a jet ski's winterize)."""
     if profile == "severe" and item.get("severe"):
         return int(item["severe"])
-    return int(item["normal"])
+    return None if item.get("normal") is None else int(item["normal"])
 
 
-def first_due(item: dict[str, Any], profile: str) -> int:
-    return int(item.get("first") or effective_interval(item, profile))
+def first_due(item: dict[str, Any], profile: str) -> int | None:
+    if item.get("first"):
+        return int(item["first"])
+    return effective_interval(item, profile)
 
 
 def _add_months(d: date, months: int) -> date:
@@ -96,9 +105,9 @@ class ItemStatus:
     kind: str
     zone: str
     profile: str
-    interval: int
+    interval: int | None           # None = time only
     status: str
-    remaining: int | None          # miles to the due point; negative = over; None when unknowable
+    remaining: float | None          # miles to the due point; negative = over; None when unknowable
     due_at: int | None
     last_odometer: int | None = None
     last_date: str | None = None
@@ -161,6 +170,9 @@ def compute(schedule: dict[str, Any], entries: list[dict[str, Any]], odometer: f
     """Status of every item. `odometer` None means the reading is missing (not zero)."""
     profiles = profiles or {}
     months = months or {}
+    unit = schedule.get("unit", "mi")
+    # Miles are whole; engine hours keep a tenth (a 42.6 h meter is 57.4 h from 100).
+    rnd = (lambda x: round(x, 1)) if unit == "h" else (lambda x: int(round(x)))
     pace = pace_per_day(entries, odometer, today)
     out: list[ItemStatus] = []
     for item in schedule["items"]:
@@ -182,8 +194,8 @@ def compute(schedule: dict[str, Any], entries: list[dict[str, Any]], odometer: f
             st.last_odometer = last["odometer"]
             st.last_date = last["date"]
             st.last_action = last["action"]
-            if last["odometer"] is not None:
-                st.due_at = int(last["odometer"]) + interval
+            if last["odometer"] is not None and interval is not None:
+                st.due_at = rnd(float(last["odometer"]) + interval)
             if mo and last["date"]:
                 dd = _add_months(date.fromisoformat(last["date"]), int(mo))
                 st.due_date = dd.isoformat()
@@ -192,9 +204,9 @@ def compute(schedule: dict[str, Any], entries: list[dict[str, Any]], odometer: f
             st.due_at = first_due(item, profile)
 
         if st.due_at is not None and odometer is not None:
-            st.remaining = int(round(st.due_at - float(odometer)))
+            st.remaining = rnd(st.due_at - float(odometer))
 
-        win_mi, win_days = soon_window(interval)
+        win_mi, win_days = soon_window(interval, unit)
         if not last and st.remaining is not None and st.remaining <= 0:
             st.status = "nolog"
             st.remaining = None          # unknowable, never a number
@@ -240,6 +252,8 @@ def poster_columns(schedule: dict[str, Any], upto: int = 300000, step: int = 500
         normal, severe = [], []
         for item in schedule["items"]:
             n = int(item["n"])
+            if item.get("normal") is None:
+                continue
             every = int(item["normal"])
             first = int(item.get("first") or every)
             if m == first or (m > first and (m - first) % every == 0):

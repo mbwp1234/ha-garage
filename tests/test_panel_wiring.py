@@ -152,3 +152,28 @@ def test_related_items_name_real_schedule_ids():
 
 def test_rest_never_draws_a_charging_voltage():
     assert JS.count("x.v < 13.0") >= 3     # tile sparkline, battery sheet, parked row
+
+
+def test_hours_vehicle_page_is_wired():
+    # Each piece written AND called from the render, not just defined.
+    for fn in ("_hhero(v) {", "_season(v) {", "_hlist(v) {", "_hItemBody(st, sc, v, n) {"):
+        assert fn in JS
+    assert "this._hhero(v) + this._season(v)" in JS and "this._hlist(v) + this._logCard" in JS
+    assert "if (UNIT === 'h') return html + this._hItemBody(st, sc, v, n);" in JS
+    assert "UNIT = (v.schedule && v.schedule.unit) || 'mi';" in JS
+    assert JS.count("UNIT === 'h'") >= 8
+
+
+def test_receipts_are_wired_end_to_end():
+    assert "s.kind === 'receipt' ? this._receiptSheet(s)" in JS
+    assert "a === 'receipt'" in JS and "a === 'ropen'" in JS
+    assert "t.dataset.rfor) self._uploadReceipt(t)" in JS            # the file input's change event
+    assert "'/api/garage/' + v.entry_id + '/receipt', { method: 'POST'" in JS
+    assert "this._rslot(e.id)" in JS and "rcs[e.id]" in JS              # entry sheet + log row mark
+    assert '"receipts": receipts' in INIT
+    assert "register_view(GarageReceiptView())" in INIT and "register_view(GarageReceiptUploadView())" in INIT
+    assert 'url = "/api/garage/{entry_id}/receipt/{name}"' in INIT and 'url = "/api/garage/{entry_id}/receipt"' in INIT
+
+
+def test_receipt_close_returns_to_its_entry():
+    assert "this._sheet.kind === 'receipt' && this._sheet.back) { this._open(this._sheet.back)" in JS

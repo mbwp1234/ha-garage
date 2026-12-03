@@ -1,6 +1,7 @@
 """Garage: vehicle maintenance tracking against a built-in schedule, with the log kept on a share."""
 from __future__ import annotations
 
+import base64
 import logging
 import re
 import time
@@ -59,7 +60,7 @@ from . import export as gexport
 from . import stats as gstats
 from . import tires as gtires
 from . import tirepoll as gtirepoll
-from .store import GarageError, GarageStore, StoreConfig
+from .store import RECEIPT_TYPES, GarageError, GarageStore, NotFound, StoreConfig
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -181,7 +182,8 @@ def _settings(entry: ConfigEntry) -> dict[str, Any]:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     s = _settings(entry)
     schedule = await hass.async_add_executor_job(load_schedule, s.get(CONF_SCHEDULE) or DEFAULT_SCHEDULE)
-    store = GarageStore(StoreConfig(mount_path=s.get(CONF_MOUNT) or DEFAULT_MOUNT, folder=s[CONF_FOLDER]),
+    store = GarageStore(StoreConfig(mount_path=s.get(CONF_MOUNT) or DEFAULT_MOUNT, folder=s[CONF_FOLDER],
+                                    decimals=1 if schedule.get("unit") == "h" else 0),
                         {int(it["n"]) for it in schedule["items"]}, today=lambda: dt_util.now().date())
     tank = float(s.get(CONF_TANK) or 0) or None
     rt = GarageRuntime(hass, entry.entry_id, s.get(CONF_NAME) or entry.title, schedule, store,
@@ -427,6 +429,8 @@ async def _async_register_globals(hass: HomeAssistant) -> None:
         websocket_api.async_register_command(hass, ws_tire_repaired)
         hass.http.register_view(GarageImageView())
         hass.http.register_view(GarageRecordView())
+        hass.http.register_view(GarageReceiptView())
+        hass.http.register_view(GarageReceiptUploadView())
         # Registered even before a panel file exists: routes can't be added later without a restart.
         await hass.http.async_register_static_paths([StaticPathConfig(PANEL_JS_URL, str(PANEL_FILE), False)])
         _register_services(hass)
@@ -609,8 +613,12 @@ async def ws_get(hass, connection, msg):
         return
     log = await hass.async_add_executor_job(rt.store.entries) if rt.storage.get("has_log") else []
     settings = await hass.async_add_executor_job(rt.store.settings) if rt.storage.get("exists") else {}
+    try:
+        receipts = await hass.async_add_executor_job(rt.store.receipts)
+    except OSError:
+        receipts = {}
     connection.send_result(msg["id"], {"vehicles": vehicles, "vehicle": snapshot(rt),
-                                       "log": log, "settings": settings})
+                                       "log": log, "settings": settings, "receipts": receipts})
 
 
 async def _ws_write(hass, connection, msg, work):
@@ -664,7 +672,26 @@ async def ws_profile(hass, connection, msg):
     await _ws_write(hass, connection, msg, lambda rt, name: rt.store.set_profile(msg["n"], msg["profile"]))
 
 
-async def async_export(rt: GarageRuntime, costs: bool = False, save: bool = True) -> dict[str, Any]:
+def _receipts_for_export(rt: GarageRuntime, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Every receipt of a live entry, newest entry first, images inlined so the page stands alone."""
+    by_n = {int(it["n"]): it for it in rt.schedule["items"]}
+    files = rt.store.receipts()
+    out = []
+    for e in sorted(entries, key=lambda e: e.get("date") or "", reverse=True):
+        for name in files.get(e.get("id"), []):
+            ext = name.rsplit(".", 1)[-1].lower()
+            mime = RECEIPT_TYPES.get(ext, "")
+            r = {"date": e.get("date"), "name": name, "mime": mime,
+                 "work": ", ".join(by_n.get(int(i["n"]), {}).get("short", "") for i in e.get("items", []))}
+            p = rt.store.receipt_path(name)
+            if p is not None and mime.startswith("image/") and ext != "heic":
+                r["data"] = base64.b64encode(p.read_bytes()).decode("ascii")
+            out.append(r)
+    return out
+
+
+async def async_export(rt: GarageRuntime, costs: bool = False, save: bool = True,
+                       receipts: bool = True) -> dict[str, Any]:
     """The service record for a sale: printable HTML and a CSV, also saved under exports/."""
     hass = rt.hass
     # Recompute first: right after a restart the statuses can still be empty, and a record
@@ -676,13 +703,17 @@ async def async_export(rt: GarageRuntime, costs: bool = False, save: bool = True
     def work():
         entries = rt.store.entries() if rt.store.status()["has_log"] else []
         settings = rt.store.settings() if rt.store.status()["exists"] else {}
-        return entries, settings
+        try:
+            rc = _receipts_for_export(rt, entries) if receipts else []
+        except OSError:
+            rc = []
+        return entries, settings, rc
 
-    entries, settings = await hass.async_add_executor_job(work)
+    entries, settings, rc = await hass.async_add_executor_job(work)
     today = dt_util.now().date()
     info = settings.get("vehicle") if isinstance(settings.get("vehicle"), dict) else {}
     title = gexport.vehicle_title(rt.name, info)
-    page = gexport.build_html(rt.schedule, entries, rt.statuses, rt.name, rt.odometer, today, info, costs)
+    page = gexport.build_html(rt.schedule, entries, rt.statuses, rt.name, rt.odometer, today, info, costs, rc)
     table = gexport.build_csv(rt.schedule, entries, costs)
     names = {"html": gexport.filename(title, today, "html"), "csv": gexport.filename(title, today, "csv")}
     saved, save_error = None, None
@@ -698,12 +729,13 @@ async def async_export(rt: GarageRuntime, costs: bool = False, save: bool = True
 
 @websocket_api.websocket_command({vol.Required("type"): "garage/export", vol.Optional("entry_id"): str,
                                   vol.Optional("costs", default=False): bool,
-                                  vol.Optional("save", default=True): bool})
+                                  vol.Optional("save", default=True): bool,
+                                  vol.Optional("receipts", default=True): bool})
 @websocket_api.async_response
 async def ws_export(hass, connection, msg):
     try:
         rt = _rt(hass, msg.get("entry_id"))
-        result = await async_export(rt, msg["costs"], msg["save"])
+        result = await async_export(rt, msg["costs"], msg["save"], msg["receipts"])
     except (GarageError, HomeAssistantError) as err:
         connection.send_error(msg["id"], "failed", str(err))
         return
@@ -751,7 +783,8 @@ class GarageRecordView(HomeAssistantView):
         rt = runtimes(hass).get(entry_id)
         if rt is None or ext not in ("html", "csv"):
             return web.Response(status=404)
-        r = await async_export(rt, request.query.get("costs") == "1", save=False)
+        r = await async_export(rt, request.query.get("costs") == "1", save=False,
+                               receipts=request.query.get("receipts") != "0")
         headers = {"Cache-Control": "no-store"}
         if ext == "csv":
             headers["Content-Disposition"] = f'attachment; filename="{r["names"]["csv"]}"'
@@ -787,3 +820,63 @@ class GarageImageView(HomeAssistantView):
         if path is None:
             return web.Response(status=404)
         return web.FileResponse(path, headers={"Cache-Control": "private, max-age=3600"})
+
+
+class GarageReceiptView(HomeAssistantView):
+    """One receipt file from receipts/<folder>/, by its exact name (nothing else in that folder)."""
+
+    url = "/api/garage/{entry_id}/receipt/{name}"
+    name = "api:garage:receipt"
+    requires_auth = True
+
+    async def get(self, request, entry_id, name):
+        from aiohttp import web
+
+        hass = request.app["hass"]
+        rt = runtimes(hass).get(entry_id)
+        if rt is None:
+            return web.Response(status=404)
+        path = await hass.async_add_executor_job(rt.store.receipt_path, name)
+        if path is None:
+            return web.Response(status=404)
+        return web.FileResponse(path, headers={"Cache-Control": "private, max-age=86400"})
+
+
+class GarageReceiptUploadView(HomeAssistantView):
+    """Attach a photo or PDF to a log entry: multipart, fields log_id and file."""
+
+    url = "/api/garage/{entry_id}/receipt"
+    name = "api:garage:receipt:upload"
+    requires_auth = True
+
+    async def post(self, request, entry_id):
+        from aiohttp import web
+
+        hass = request.app["hass"]
+        rt = runtimes(hass).get(entry_id)
+        if rt is None:
+            return self.json_message("No such vehicle.", 404)
+        log_id, data, ext = None, b"", ""
+        try:
+            reader = await request.multipart()
+            async for part in reader:
+                if part.name == "log_id":
+                    log_id = (await part.text()).strip()
+                elif part.name == "file":
+                    fname = part.filename or ""
+                    ext = fname.rsplit(".", 1)[-1] if "." in fname else ""
+                    if not ext:
+                        ext = {"image/jpeg": "jpg", "image/png": "png", "image/heic": "heic",
+                               "image/webp": "webp", "application/pdf": "pdf"}.get(part.headers.get("Content-Type", ""), "")
+                    data = await part.read(decode=False)
+        except Exception as err:  # noqa: BLE001 - a malformed upload is the sender's problem
+            return self.json_message(f"Couldn't read the upload: {err}", 400)
+        if not log_id or not re.fullmatch(r"[0-9a-f]{6,32}", log_id):
+            return self.json_message("Which entry is this for?", 400)
+        try:
+            name = await hass.async_add_executor_job(rt.store.save_receipt, log_id, data, ext)
+        except NotFound as err:
+            return self.json_message(str(err), 404)
+        except GarageError as err:
+            return self.json_message(str(err), err.status)
+        return self.json({"name": name})

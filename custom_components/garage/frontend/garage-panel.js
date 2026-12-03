@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.13.0';
+var VERSION = '0.14.0';
 var TAG = 'garage-panel-' + VERSION.replace(/\./g, '-');
 if (customElements.get(TAG)) return;
 
@@ -296,6 +296,32 @@ var CSS = [
 '.okchip{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:16px;font-size:14px;font-weight:600;color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent);align-self:flex-start}',
 '.okchip.soon{color:var(--soonink);background:color-mix(in srgb,var(--soon) 16%,transparent)}',
 '.sheet .tbig{margin-top:0}.sheet .trows{margin-top:0}',
+/* v0.14 hours vehicles (a jet ski): hour-meter hero, season strip, dual-bar service rows */
+'.hhero .herobody{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}.season{order:2}',
+'.hhero .herobody{flex-direction:row}.hmeter{display:flex;flex-direction:column;gap:6px;min-width:0}.hmeter b{font-size:52px;font-weight:300;letter-spacing:-.04em;line-height:1}.hmeter b small{font-size:18px;font-weight:500;color:var(--ink2);margin-left:4px;letter-spacing:0}',
+'.hhero .hb{display:flex;gap:8px;flex:none}.hhero .hb button{height:44px;padding:0 16px;border-radius:22px;font-size:14px;font-weight:650;display:inline-flex;align-items:center;gap:6px;background:var(--card2);color:var(--ink)}',
+'.hhero .hb button.go{background:var(--ink);color:var(--ground)}.hhero .hb svg{width:16px;height:16px}',
+'.season .sh{display:flex;justify-content:space-between;align-items:baseline}.season .sh b{font-size:15px;font-weight:650;color:var(--cav)}.season .sh b.warn{color:var(--soonink)}',
+'.season svg{display:block;width:100%;height:auto;margin-top:10px}',
+'.hrow{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 4px;text-align:left;border-top:1px solid var(--track)}',
+'.hrow:first-of-type{border-top:0}.hrow .nm{display:flex;flex-direction:column;min-width:0;flex:1}.hrow .nm b{font-size:15px;font-weight:650}',
+'.hbars{display:flex;flex-direction:column;gap:4px;margin-top:7px;max-width:170px}.hbars span{position:relative;height:5px;border-radius:3px;background:var(--track);overflow:hidden}',
+'.hbars i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--track)}.hbars i.lead{background:var(--cav)}.hbars i.lead.soon{background:var(--soon)}.hbars i.lead.over{background:var(--over)}',
+'.hrow .hv{margin-left:auto;text-align:right;font-size:20px;font-weight:400;letter-spacing:-.02em;white-space:nowrap}.hrow .hv small{display:block;font-size:11px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3)}',
+'.hrow .hv.over{color:var(--over)}.hrow .hv.soon{color:var(--soonink)}',
+'.hbig{display:flex;flex-direction:column;gap:16px;margin:4px 0 18px}.hbig .obar .ol span:last-child{color:var(--ink)}',
+'.hbig .foot{display:flex;justify-content:space-between;font-size:11.5px;font-weight:600;color:var(--ink3)}',
+/* receipts */
+'.rslot{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 6px;margin-bottom:12px}',
+'.rthumb{flex:none;width:72px;height:96px;border-radius:12px;background:var(--card2);overflow:hidden;display:grid;place-items:center;color:var(--ink3);box-shadow:0 1px 3px rgba(16,24,40,.18)}',
+'.rthumb img{width:100%;height:100%;object-fit:cover;display:block}.rthumb b{font-size:11px;font-weight:700}',
+'.radd{flex:1;min-width:150px;min-height:96px;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:18px;border:2px dashed var(--ink3);color:var(--cav);font-size:15px;font-weight:650;cursor:pointer;position:relative}',
+'.radd.sm{flex:none;min-width:72px;width:72px;justify-content:center;padding:0;border-radius:12px}',
+'.radd input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}',
+'.radd .ri{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--cav) 14%,transparent)}',
+'.radd.busy{opacity:.55;pointer-events:none}',
+'.rmark{flex:none;width:26px;height:26px;border-radius:9px;display:inline-grid;place-items:center;background:color-mix(in srgb,var(--cav) 14%,transparent);color:var(--cav);margin-left:4px}',
+'.rview img{display:block;width:100%;height:auto;border-radius:14px;background:var(--card2)}',
 ].join('\n');
 
 var I = {
@@ -321,6 +347,10 @@ var I = {
   flag: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
   gauge: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l3.5-5.5"/></svg>',
   engine: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h2V8h4V6h4v2h2l2 2h2v6h-2l-2 2H8l-2-2H4z"/></svg>',
+  receipt: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>',
+  camera: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  clock: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 13V9M10 3h4"/></svg>',
+  cal: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
   temp: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/></svg>'
 };
 
@@ -360,6 +390,16 @@ function esc(s) {
 }
 function fmt(n) { return n == null ? '—' : Math.round(Number(n)).toLocaleString('en-US'); }
 function k(n) { return n % 1000 === 0 ? (n / 1000) + 'k' : fmt(n); }
+/* The schedule's unit, set at the top of every render: whole miles, or engine hours to a
+   tenth (a jet ski's hour meter reads 42.6). du() is a reading, dk() an interval with its unit. */
+var UNIT = 'mi';
+function du(n) {
+  if (n == null) return '—';
+  if (UNIT !== 'h') return fmt(n);
+  return (Math.round(Number(n) * 10) / 10).toLocaleString('en-US', { maximumFractionDigits: 1 });
+}
+function dk(n) { return UNIT === 'h' ? du(n) + ' h' : k(n); }
+function ul() { return UNIT === 'h' ? 'h' : 'mi'; }
 function pd(s) { var p = String(s || '').split('-'); return p.length === 3 ? new Date(+p[0], +p[1] - 1, +p[2]) : null; }
 function dshort(s) { var d = pd(s); return d ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'; }
 /* A date within ~10 months reads as "Dec 8"; further out the day is noise and the year is the point. */
@@ -568,6 +608,10 @@ class GaragePanel extends HTMLElement {
     this._tw = this.shadowRoot.getElementById('toastwrap');
     var self = this;
     this.shadowRoot.addEventListener('click', function (e) { self._click(e); });
+    this.shadowRoot.addEventListener('change', function (e) {
+      var t = e.target;
+      if (t && t.dataset && t.dataset.rfor) self._uploadReceipt(t);
+    });
     this._bindScrub();
     if (window.ResizeObserver) new ResizeObserver(function () { self._layoutPills(); }).observe(this._root);
   }
@@ -706,11 +750,15 @@ class GaragePanel extends HTMLElement {
       return;
     }
     var v = d.vehicle;
+    UNIT = (v.schedule && v.schedule.unit) || 'mi';
     var src = this._hass.states[v.odometer_entity];
     var live = this._running();
     var asOf = src && num(src) !== null ? src.last_updated : v.odometer_as_of;
     var html = head;
-    if (v.odometer_entity) {
+    if (UNIT === 'h') {
+      /* Engine hours, typed off the gauge: the hero carries the reading, so the title is just the name. */
+      html += '<div class="title"><h1>' + esc(v.name) + '</h1></div>';
+    } else if (v.odometer_entity) {
       html += '<div class="title"><h1>' + esc(v.name) + '</h1><div class="odo">' + I.odo + (v.odometer == null ? 'No odometer reading yet' : fmt(v.odometer) + ' mi') +
         '<span class="live' + (live ? '' : ' off') + '" title="' + (live ? 'Running' : 'Parked') + '"></span>' +
         (!live && asOf ? '<span class="mini">parked ' + esc(ago(asOf)) + '</span>' : '') + '</div></div>';
@@ -723,8 +771,13 @@ class GaragePanel extends HTMLElement {
     if (this._err) html += '<div class="banner">' + esc(this._err) + '</div>';
     if (v.error) html += '<div class="banner">' + esc(v.error) + '</div>';
     else if (v.storage && v.storage.mounted === false) html += '<div class="banner">The garage folder isn\'t mounted, so nothing can be logged right now.</div>';
-    html += '<div class="cols"><div class="col">' + this._hero(v) + this._tiresCard(v) + this._tiles() + this._road(v) + '</div><div class="col">' +
-      this._list(v) + this._logCard(d.log || []) + '</div></div>';
+    if (UNIT === 'h') {
+      html += '<div class="cols"><div class="col">' + this._hhero(v) + this._season(v) + '</div><div class="col">' +
+        this._hlist(v) + this._logCard(d.log || []) + '</div></div>';
+    } else {
+      html += '<div class="cols"><div class="col">' + this._hero(v) + this._tiresCard(v) + this._tiles() + this._road(v) + '</div><div class="col">' +
+        this._list(v) + this._logCard(d.log || []) + '</div></div>';
+    }
     var y = this.shadowRoot.querySelector('.scroll').scrollTop;
     this._root.innerHTML = html;
     this.shadowRoot.querySelector('.scroll').scrollTop = y;
@@ -810,6 +863,94 @@ class GaragePanel extends HTMLElement {
       (!sel && fresh0
         ? '<div class="btns" style="grid-template-columns:1fr 1fr"><button class="pri" data-act="catchup">Catch up</button><button class="sec" data-act="log">' + I.plus + 'Log service</button></div>'
         : '<button class="pri" data-act="log">' + I.plus + 'Log service</button>') + '</div></section>';
+  }
+
+  /* ------------------------------------------------------------------ hours (jet ski)
+     No dongle and no road: the hero is the picture and the hour meter, typed off the gauge. */
+  _hhero(v) {
+    var pic = this._img ? '<img src="' + this._img + '" alt="' + esc(v.name) + '">' : '<div class="noimg">' + I.truck + '</div>';
+    var h = v.odometer;
+    return '<section class="card hero hhero"><div class="garage">' + pic + '</div><div class="herobody">' +
+      '<div class="hmeter"><span class="eyebrow">Hour meter</span><b>' + (h == null ? '—' : esc(du(h)) + '<small>h</small>') + '</b>' +
+      (h != null && v.odometer_as_of ? '<span class="mini">as of ' + esc(dmonth(String(v.odometer_as_of).slice(0, 10))) + '</span>' : '') + '</div>' +
+      '<div class="hb"><button data-act="odo" aria-label="Log hours">' + I.plus + 'Hours</button><button class="go" data-act="log">Log</button></div></div></section>';
+  }
+
+  /* The year as a strip: the months it is on the water (settings "season", default May–September),
+     a tick where it was last winterized, and today. Out of season it reads Stored once winterized. */
+  _season(v) {
+    var se = (this._data.settings && this._data.settings.season) || [5, 9];
+    var a = Math.max(1, Math.min(12, +se[0] || 5)), b = Math.max(a, Math.min(12, +se[1] || 9));
+    var now = new Date(), m = now.getMonth() + 1;
+    var w = this._items().find(function (i) { return i.id === 'winterize'; });
+    var wd = w && w.last_date ? pd(w.last_date) : null;
+    var fresh = wd && (now - wd) < 330 * 86400000;
+    var inSeason = m >= a && m <= b;
+    var word = inSeason ? 'On the water' : fresh ? 'Stored' : 'Not winterized';
+    var W = 354, cx = function (mo) { return 15 + (mo - 1) * (W - 30) / 11; };
+    var svg = '<svg viewBox="0 0 354 58" role="img" aria-label="Season ' + a + ' to ' + b + (fresh ? ', winterized ' + esc(dshort(w.last_date)) : '') + '">' +
+      '<rect x="0" y="18" width="354" height="12" rx="6" fill="var(--track)"/>' +
+      '<rect x="' + (cx(a) - 12).toFixed(1) + '" y="18" width="' + (cx(b) - cx(a) + 24).toFixed(1) + '" height="12" rx="6" fill="color-mix(in srgb,var(--cav) 55%,transparent)"/>';
+    if (fresh) {
+      var wx = cx(wd.getMonth() + 1);
+      svg += '<circle cx="' + wx.toFixed(1) + '" cy="24" r="7" fill="var(--cav)"/><path d="M' + (wx - 3.5).toFixed(1) + ' 24l2.5 2.5 4.5-5" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+    }
+    var tx = cx(m);
+    svg += '<line x1="' + tx.toFixed(1) + '" y1="8" x2="' + tx.toFixed(1) + '" y2="40" stroke="var(--ink)" stroke-width="2"/><circle cx="' + tx.toFixed(1) + '" cy="8" r="3" fill="var(--ink)"/>';
+    'JFMAMJJASOND'.split('').forEach(function (c, i) {
+      svg += '<text x="' + cx(i + 1).toFixed(1) + '" y="54" text-anchor="middle" font-size="10.5" font-weight="' + (i + 1 === m ? 700 : 600) + '" fill="' + (i + 1 === m ? 'var(--ink)' : 'var(--ink3)') + '">' + c + '</text>';
+    });
+    svg += '</svg>';
+    return '<section class="card season"><div class="sh"><span class="eyebrow">Season</span><b' + (!inSeason && !fresh ? ' class="warn"' : '') + '>' + word + '</b></div>' + svg + '</section>';
+  }
+
+  /* Hours OR months, whichever comes first: each row shows the closer one, and both bars,
+     the leading one solid. Never-logged items fold into one row with Catch up. */
+  _hlead(i) {
+    var hf = i.interval && i.remaining != null ? 1 - i.remaining / i.interval : null;
+    var tf = i.months && i.days_left != null ? 1 - i.days_left / (i.months * 30.44) : null;
+    var lead = hf == null ? 't' : tf == null ? 'h' : (tf >= hf ? 't' : 'h');
+    var val, unit;
+    if (lead === 'h') {
+      if (i.remaining < 0) { val = du(-i.remaining); unit = 'h over'; } else { val = du(i.remaining); unit = 'hours'; }
+    } else {
+      var d = i.days_left;
+      if (d < 0) { var od = -d; val = od >= 60 ? String(Math.round(od / 30.44)) : String(od); unit = (od >= 60 ? 'mo' : 'days') + ' over'; }
+      else if (d >= 60) { val = String(Math.round(d / 30.44)); unit = 'months'; }
+      else { val = String(d); unit = d === 1 ? 'day' : 'days'; }
+    }
+    return { lead: lead, hf: hf, tf: tf, val: val, unit: unit };
+  }
+
+  _hlist(v) {
+    var items = this._items();
+    var live = items.filter(function (i) { return i.status !== 'nolog'; });
+    var never = items.filter(function (i) { return i.status === 'nolog'; });
+    var self = this;
+    live.sort(function (a, b) {
+      var la = self._hlead(a), lb = self._hlead(b);
+      var fa = Math.max(la.hf || 0, la.tf || 0), fb = Math.max(lb.hf || 0, lb.tf || 0);
+      return RANK[a.status] - RANK[b.status] || fb - fa || a.n - b.n;
+    });
+    var pct = function (f) { return Math.max(3, Math.min(100, (f || 0) * 100)).toFixed(0); };
+    var html = '<section class="card list hlist" aria-label="Service items"><div class="hd"><span class="ico">' + I.list + '</span><span class="t">Service</span></div><div style="margin-top:4px">';
+    live.forEach(function (i) {
+      var L = self._hlead(i), cls = i.status === 'ok' ? '' : ' ' + i.status;
+      var bars = '';
+      if (i.months) bars += '<span title="Time"><i class="' + (L.lead === 't' ? 'lead' + cls : '') + '" style="width:' + pct(L.tf) + '%"></i></span>';
+      if (i.interval) bars += '<span title="Hours"><i class="' + (L.lead === 'h' ? 'lead' + cls : '') + '" style="width:' + pct(L.hf) + '%"></i></span>';
+      html += '<button class="hrow" data-act="item" data-n="' + i.n + '"><span class="nb ' + i.status + '">' + i.n + '</span><span class="nm"><b>' + esc(i.short) + '</b>' +
+        '<span class="hbars">' + bars + '</span></span><span class="hv' + cls + '">' + esc(L.val) + '<small>' + esc(L.unit) + '</small></span></button>';
+    });
+    if (never.length) {
+      var names = never.map(function (i) { return i.short; }).join(' · ');
+      html += '<div class="fold" style="margin-top:8px"><button class="goodrow" data-act="nolog" aria-expanded="' + !!this._showNolog + '"><span class="gt"><b>' + never.length + ' never logged</b><span>' + esc(names) +
+        '</span></span>' + I.down + '</button><button class="cu" data-act="catchup">Catch up</button></div>';
+      if (this._showNolog) never.forEach(function (i) {
+        html += '<button class="hrow" data-act="item" data-n="' + i.n + '"><span class="nb nolog">' + i.n + '</span><span class="nm"><b>' + esc(i.short) + '</b></span><span class="hv"><small>no log</small></span></button>';
+      });
+    }
+    return html + '</div></section>';
   }
 
   /* Labels go where they cover neither a dot nor another label: above, below, then beside. */
@@ -1973,14 +2114,17 @@ class GaragePanel extends HTMLElement {
     var sched = this._data.vehicle.schedule.items;
     var short = function (n) { var it = sched.find(function (x) { return x.n === n; }); return it ? it.short : '#' + n; };
     var BY = { self: 'me', dealer: 'dealer', shop: 'shop' };
+    var rcs = (this._data && this._data.receipts) || {};
     var html = '<section class="card logcard" style="padding-bottom:12px"><div class="hd"><span class="ico">' + I.log + '</span><span class="t">Log</span>' +
       (rows.length ? '<button class="hdbtn" data-act="export"' + (this._exporting ? ' disabled' : '') + ' title="A printable service record and a CSV, e.g. for a sale">Service record</button>' : '') +
       '</div><div style="margin-top:6px">';
     if (!rows.length) html += '<div class="emptylog"><b>Nothing logged yet</b><span>Services you log, or add with Catch up, appear here.</span></div>';
     shown.forEach(function (e) {
-      var meta = [e.odometer == null ? '—' : fmt(e.odometer), BY[e.by] || ''].filter(Boolean).join(' · ');
+      var meta = [e.odometer == null ? '—' : du(e.odometer) + (UNIT === 'h' ? ' h' : ''), BY[e.by] || ''].filter(Boolean).join(' · ');
+      var rc = (rcs[e.id] || []).length;
       html += '<button class="entry" data-act="edit" data-id="' + esc(e.id) + '"><span class="d"><b>' + esc(dyear(e.date)) + (e.edited ? '<span class="edited">edited</span>' : '') + '</b><span>' + esc(meta) + '</span></span><span class="its">' +
-        (e.items || []).map(function (i) { return '<span class="tag">' + esc(short(i.n)) + '</span>'; }).join('') + '</span></button>';
+        (e.items || []).map(function (i) { return '<span class="tag">' + esc(short(i.n)) + '</span>'; }).join('') +
+        (rc ? '<span class="rmark" title="' + rc + (rc === 1 ? ' receipt' : ' receipt pages') + '">' + I.receipt + '</span>' : '') + '</span></button>';
     });
     if (rows.length > 6) html += '<button class="more" data-act="all">' + (this._showAll ? 'Show fewer' : 'Show all ' + rows.length) + '</button>';
     return html + '</div></section>';
@@ -1999,7 +2143,7 @@ class GaragePanel extends HTMLElement {
       '<button class="x" data-act="close" aria-label="Close">' + I.x + '</button></div>';
     if (visits.length) {
       html += '<div class="cuv"><span class="eyebrow">Same visit as</span><div class="visits">' + visits.map(function (e) {
-        return '<button data-act="visit" data-id="' + esc(e.id) + '" aria-pressed="' + (s.visit === e.id) + '">' + esc(dyear(e.date)) + (e.odometer != null ? ' · ' + fmt(e.odometer) : '') + '</button>';
+        return '<button data-act="visit" data-id="' + esc(e.id) + '" aria-pressed="' + (s.visit === e.id) + '">' + esc(dyear(e.date)) + (e.odometer != null ? ' · ' + du(e.odometer) : '') + '</button>';
       }).join('') + '</div></div>';
     }
     html += '<div class="cus">' + s.items.map(function (n) {
@@ -2007,11 +2151,11 @@ class GaragePanel extends HTMLElement {
       var a = s.ans[n] || {};
       var done = a.mode === 'done';
       var h = '<div class="cu"><div class="cuh"><span class="nb ' + (done ? 'sel' : 'nolog') + '">' + n + '</span><span class="cut"><b>' + esc(it.name || it.short) + '</b><span>' +
-        esc((KW[it.kind] || 'change') + (st.interval ? ' every ' + k(st.interval) : '') + (st.months ? ' or ' + st.months + ' mo' : '')) + '</span></span>' +
+        esc((KW[it.kind] || 'change') + (st.interval ? ' every ' + dk(st.interval) : '') + (st.months ? (st.interval ? ' or ' : ' every ') + st.months + ' mo' : '')) + '</span></span>' +
         '<div class="seg sm" role="group" aria-label="' + esc(it.short) + '"><button data-act="cu" data-n="' + n + '" data-m="done" aria-pressed="' + done + '">Done</button>' +
         '<button data-act="cu" data-n="' + n + '" data-m="unsure" aria-pressed="' + (a.mode === 'unsure') + '">Not sure</button></div></div>';
       if (done) {
-        h += '<div class="fields"><div class="fld"><label for="g-cu-o' + n + '">Odometer</label><input id="g-cu-o' + n + '" data-cu-odo="' + n + '" inputmode="numeric" autocomplete="off" placeholder="miles" value="' + esc(a.odo ? fmt(String(a.odo).replace(/[^0-9.]/g, '')) : '') + '"></div>' +
+        h += '<div class="fields"><div class="fld"><label for="g-cu-o' + n + '">' + (UNIT === 'h' ? 'Hours' : 'Odometer') + '</label><input id="g-cu-o' + n + '" data-cu-odo="' + n + '" inputmode="' + (UNIT === 'h' ? 'decimal' : 'numeric') + '" autocomplete="off" placeholder="' + (UNIT === 'h' ? 'hours' : 'miles') + '" value="' + esc(a.odo ? du(String(a.odo).replace(/[^0-9.]/g, '')) : '') + '"></div>' +
           '<div class="fld"><label for="g-cu-d' + n + '">Date</label><input id="g-cu-d' + n + '" data-cu-date="' + n + '" type="date" max="' + today() + '" value="' + esc(a.date || '') + '"></div></div>';
       }
       return h + '</div>';
@@ -2098,7 +2242,7 @@ class GaragePanel extends HTMLElement {
   _renderSheet(keep) {
     var s = this._sheet;
     if (!s || !this._data || !this._data.vehicle) return;
-    var body = s.kind === 'item' ? this._itemSheet(s.n) : s.kind === 'poster' ? this._posterSheet() : s.kind === 'catchup' ? this._catchSheet(s) : s.kind === 'odo' ? this._odoSheet() : s.kind === 'tire' ? this._tireSheet(s) : s.kind === 'tile' ? this._tileSheet(s) : this._logSheet(s);
+    var body = s.kind === 'item' ? this._itemSheet(s.n) : s.kind === 'poster' ? this._posterSheet() : s.kind === 'catchup' ? this._catchSheet(s) : s.kind === 'odo' ? this._odoSheet() : s.kind === 'tire' ? this._tireSheet(s) : s.kind === 'tile' ? this._tileSheet(s) : s.kind === 'receipt' ? this._receiptSheet(s) : this._logSheet(s);
     var inner = this._sw.querySelector('.sheet .in');
     if (keep && inner) { var y = inner.scrollTop; inner.innerHTML = body; inner.scrollTop = y; return; }
     this._sw.innerHTML = '<div class="scrim" data-act="close"></div><div class="sheet" role="dialog" aria-modal="true"><div class="in">' + body + '</div></div>';
@@ -2124,8 +2268,9 @@ class GaragePanel extends HTMLElement {
     else if (st.remaining < 0) { big = fmt(-st.remaining); unit = 'mi over'; }
     else { big = fmt(st.remaining); unit = 'mi to go'; }
     var html = this._sheetHead(sc.name, '<span class="nb ' + st.status + '">' + n + '</span>');
-    html += '<div class="bignum"><span class="n ' + cls + '">' + big + '</span><span class="l">' + unit + '</span></div>';
     var VERB = { change: 'Change', inspect: 'Inspect', rotate: 'Rotate', grease: 'Grease' };
+    if (UNIT === 'h') return html + this._hItemBody(st, sc, v, n);
+    html += '<div class="bignum"><span class="n ' + cls + '">' + big + '</span><span class="l">' + unit + '</span></div>';
     var facts = ['<span class="spec">' + (VERB[sc.kind] || 'Every') + (VERB[sc.kind] ? ' every' : '') + ' <b>' + k(st.interval) + '</b>' + (st.months ? ' or <b>' + st.months + ' mo</b>' : '') + (sc.first ? ' · first at <b>' + k(sc.first) + '</b>' : '') + '</span>'];
     if (st.last_odometer != null) facts.push('<span class="spec">Last <b>' + fmt(st.last_odometer) + '</b> · ' + esc(dshort(st.last_date)) + '</span>');
     if (st.due_at != null) facts.push('<span class="spec">Due <b>' + fmt(st.due_at) + '</b>' + (st.eta ? ' · ≈ ' + esc(dmonth(st.eta)) : '') + '</span>');
@@ -2145,6 +2290,37 @@ class GaragePanel extends HTMLElement {
       ? '<button class="pri done" data-act="undo" data-id="' + esc(done) + '">' + I.check + 'Logged · Undo</button>'
       : '<button class="pri" data-act="done" data-n="' + n + '"' + (v.odometer == null ? ' disabled' : '') + '>' + I.check + (sc.kind === 'inspect' ? 'Inspected today' : 'Done today') + '</button>') +
       '<button class="sec" data-act="log" data-n="' + n + '">Log…</button></div>';
+    return html;
+  }
+
+  /* An hours vehicle's item: the closer of hours and time as the number, both clocks as bars. */
+  _hItemBody(st, sc, v, n) {
+    var L = st.status === 'nolog' ? null : this._hlead(st);
+    var cls = 'c-' + st.status;
+    var html = '<div class="bignum"><span class="n ' + cls + '">' + (L ? esc(L.val) : '—') + '</span><span class="l">' + (L ? esc(L.unit) : 'no record yet') + '</span></div>';
+    var bar = function (icon, label, right, f, lead) {
+      var c = lead ? (st.status === 'over' ? 'var(--over)' : st.status === 'soon' ? 'var(--soon)' : 'var(--cav)') : 'var(--track)';
+      return '<div class="obar"><div class="ol"><span style="display:flex;align-items:center;gap:6px">' + icon + esc(label) + '</span><span>' + esc(right) + '</span></div>' +
+        '<div class="tr"><i style="width:' + Math.max(3, Math.min(100, (f || 0) * 100)).toFixed(0) + '%;background:' + c + (lead ? '' : ';filter:brightness(.85)') + '"></i></div></div>';
+    };
+    var every = [st.interval ? dk(st.interval) : null, st.months ? (st.months % 12 === 0 ? (st.months / 12) + ' yr' : st.months + ' mo') : null].filter(Boolean).join(' · ');
+    if (L) {
+      html += '<div class="hbig">';
+      if (st.months) html += bar(I.cal, 'Time', st.due_date ? dmonth(st.due_date) : '—', L.tf, L.lead === 't');
+      if (st.interval) html += bar(I.clock, 'Hours', st.due_at != null ? dk(st.due_at) : '—', L.hf, L.lead === 'h');
+      html += '<div class="foot"><span>' + esc(dshort(st.last_date)) + (st.last_odometer != null ? ' · ' + esc(dk(st.last_odometer)) : '') + '</span><span>' + esc(every) + '</span></div></div>';
+    } else {
+      html += '<div class="facts"><span class="spec">Every <b>' + esc(every) + '</b>, whichever first</span></div>';
+    }
+    var spec = (sc.spec || []).map(function (x) { return '<span class="spec">' + esc(x) + '</span>'; });
+    if (spec.length) html += '<div class="facts">' + spec.join('') + '</div>';
+    if ((sc.notes || []).length) html += '<ul class="notes">' + sc.notes.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+    var done = this._sheet && this._sheet.doneId;
+    var verb = { change: 'Log ', inspect: 'Log ', rotate: 'Log ', grease: 'Log ' }[sc.kind] || 'Log ';
+    html += '<div class="btns">' + (done
+      ? '<button class="pri done" data-act="undo" data-id="' + esc(done) + '">' + I.check + 'Logged · Undo</button>'
+      : '<button class="pri" data-act="done" data-n="' + n + '"' + (v.odometer == null && st.interval ? ' disabled title="Add the hours first"' : '') + '>' + I.check + 'Done today</button>') +
+      '<button class="sec" data-act="log" data-n="' + n + '">' + verb.trim() + '…</button></div>';
     return html;
   }
 
@@ -2168,6 +2344,13 @@ class GaragePanel extends HTMLElement {
 
   _odoSheet() {
     var v = this._data.vehicle;
+    if (UNIT === 'h') {
+      var hh = this._sheetHead('Hour meter');
+      hh += '<label class="eyebrow" for="g-odonow">Reading on the gauge</label><div class="odoin"><input id="g-odonow" inputmode="decimal" autocomplete="off" placeholder="' +
+        (v.odometer == null ? 'hours' : esc(du(v.odometer))) + '"><span>h</span></div>';
+      hh += '<p class="odonote">Dated today; the schedule counts from it.' + (v.odometer != null ? ' Last: ' + esc(du(v.odometer)) + ' h' + (v.odometer_as_of ? ', ' + esc(dshort(String(v.odometer_as_of).slice(0, 10))) : '') + '.' : '') + '</p>';
+      return hh + '<div class="err" role="alert" hidden></div><div class="btns"><button class="pri" data-act="odosave">' + I.check + 'Save hours</button></div>';
+    }
     var html = this._sheetHead(v.name + ' mileage');
     html += '<label class="eyebrow" for="g-odonow">Odometer now</label><div class="odoin"><input id="g-odonow" inputmode="numeric" autocomplete="off" placeholder="' +
       (v.odometer == null ? 'miles' : fmt(v.odometer)) + '"><span>mi</span></div>';
@@ -2184,7 +2367,9 @@ class GaragePanel extends HTMLElement {
     var odo = e ? (e.odometer == null ? '' : e.odometer) : (s.catchup ? '' : (v.odometer == null ? '' : Math.round(v.odometer)));
     var date = e ? e.date : (s.catchup ? '' : today());
     var html = this._sheetHead(e ? 'Edit entry' : (s.catchup ? 'Catch up' : 'Log service'));
-    html += '<div class="fields"><div class="fld"><label for="g-odo">Odometer</label><input id="g-odo" inputmode="numeric" autocomplete="off" value="' + esc(odo === '' ? '' : fmt(odo)) + '" placeholder="miles"></div>' +
+    if (e) html += '<div class="rslot" id="g-rslot">' + this._rslot(e.id) + '</div>';
+    var hrs = UNIT === 'h';
+    html += '<div class="fields"><div class="fld"><label for="g-odo">' + (hrs ? 'Hours' : 'Odometer') + '</label><input id="g-odo" inputmode="' + (hrs ? 'decimal' : 'numeric') + '" autocomplete="off" value="' + esc(odo === '' ? '' : du(odo)) + '" placeholder="' + (hrs ? 'hours' : 'miles') + '"></div>' +
       '<div class="fld"><label for="g-date">Date</label><input id="g-date" type="date" max="' + today() + '" value="' + esc(date) + '"></div></div>';
     var items = this._items();
     html += '<div class="pick" role="group" aria-label="What was done">' + v.schedule.items.map(function (it) {
@@ -2205,6 +2390,90 @@ class GaragePanel extends HTMLElement {
     html += '<div class="btns" style="grid-template-columns:' + (e ? '1fr auto' : '1fr') + '"><button class="pri" data-act="save"' + (n ? '' : ' disabled') + '>' + I.check + label + '</button>' +
       (e ? '<button class="sec danger' + (this._armed === 'del' ? ' armed' : '') + '" data-act="del">' + (this._armed === 'del' ? 'Delete?' : 'Delete') + '</button>' : '') + '</div>';
     return html;
+  }
+
+  /* ------------------------------------------------------------------ receipts
+     Files live on the share under receipts/<vehicle>/<date>-<entry id>.<ext>: saved from here,
+     or dropped there by the receipt chat. Thumbnails load through fetchWithAuth (an <img> can't
+     carry the token) and are kept as blob URLs for the session. */
+  _rslot(id) {
+    var names = ((this._data && this._data.receipts) || {})[id] || [];
+    var self = this, html = '';
+    names.forEach(function (nm, i) {
+      var pdf = /\.pdf$/i.test(nm), src = self._rimg && self._rimg[nm];
+      if (!pdf && !src) self._rthumb(nm);
+      html += '<button class="rthumb" data-act="receipt" data-name="' + esc(nm) + '" aria-label="Receipt' + (names.length > 1 ? ' page ' + (i + 1) : '') + '">' +
+        (pdf ? I.receipt + '<b>PDF</b>' : src ? '<img src="' + src + '" alt="">' : I.receipt) + '</button>';
+    });
+    var busy = this._rbusy === id;
+    html += '<label class="radd' + (names.length ? ' sm' : '') + (busy ? ' busy' : '') + '" aria-label="' + (names.length ? 'Add another page' : 'Add receipt photo') + '">' +
+      '<input type="file" accept="image/*,application/pdf" data-rfor="' + esc(id) + '"' + (busy ? ' disabled' : '') + '>' +
+      (names.length ? I.plus : '<span class="ri">' + I.camera + '</span>' + (busy ? 'Saving…' : 'Add receipt photo')) + '</label>';
+    return html;
+  }
+
+  async _rthumb(nm) {
+    this._rimg = this._rimg || {};
+    this._rload = this._rload || {};
+    if (this._rimg[nm] || this._rload[nm]) return;
+    this._rload[nm] = true;
+    try {
+      var r = await this._hass.fetchWithAuth('/api/garage/' + this._data.vehicle.entry_id + '/receipt/' + encodeURIComponent(nm));
+      if (!r.ok) return;
+      this._rimg[nm] = URL.createObjectURL(await r.blob());
+      var slot = this.shadowRoot.getElementById('g-rslot');
+      if (slot && this._sheet && this._sheet.id) slot.innerHTML = this._rslot(this._sheet.id);
+      if (this._sheet && this._sheet.kind === 'receipt' && this._sheet.name === nm) this._renderSheet(true);
+    } catch (e) { /* the thumbnail stays an icon */ } finally { this._rload[nm] = false; }
+  }
+
+  async _uploadReceipt(input) {
+    var f = input.files && input.files[0], id = input.dataset.rfor;
+    if (!f || !id || this._rbusy) return;
+    var v = this._data.vehicle;
+    this._rbusy = id;
+    var slot = this.shadowRoot.getElementById('g-rslot');
+    if (slot) slot.innerHTML = this._rslot(id);
+    try {
+      var fd = new FormData();
+      fd.append('log_id', id);
+      fd.append('file', f, f.name || 'receipt.jpg');
+      var r = await this._hass.fetchWithAuth('/api/garage/' + v.entry_id + '/receipt', { method: 'POST', body: fd });
+      var j = null;
+      try { j = await r.json(); } catch (e2) { j = null; }
+      if (!r.ok) throw new Error((j && j.message) || 'Could not save the receipt.');
+      this._data.receipts = this._data.receipts || {};
+      (this._data.receipts[id] = this._data.receipts[id] || []).push(j.name);
+      this._toast('Receipt saved');
+    } catch (e) {
+      this._toast((e && e.message) || 'Could not save the receipt.');
+    } finally {
+      this._rbusy = null;
+      slot = this.shadowRoot.getElementById('g-rslot');
+      if (slot) slot.innerHTML = this._rslot(id);
+      this._render();
+    }
+  }
+
+  _receiptSheet(s) {
+    var html = this._sheetHead('Receipt');
+    if (/\.pdf$/i.test(s.name)) {
+      return html + '<p class="odonote">' + esc(s.name) + '</p><div class="btns"><button class="pri" data-act="ropen" data-name="' + esc(s.name) + '">Open PDF</button></div>';
+    }
+    var src = this._rimg && this._rimg[s.name];
+    if (!src) this._rthumb(s.name);
+    html += '<div class="rview">' + (src ? '<img src="' + src + '" alt="Receipt">' : this._loading()) + '</div>';
+    return html + '<div class="btns" style="margin-top:12px"><button class="sec" data-act="ropen" data-name="' + esc(s.name) + '">Open full size</button></div>';
+  }
+
+  /* Opened through a signed path, like the service record: a blob: link can't leave the app's web view. */
+  async _ropen(nm) {
+    var v = this._data.vehicle, w = null;
+    try { w = window.open('', '_blank'); } catch (e) { w = null; }
+    try {
+      var signed = await this._hass.callWS({ type: 'auth/sign_path', path: '/api/garage/' + v.entry_id + '/receipt/' + encodeURIComponent(nm), expires: 120 });
+      if (w) w.location.href = signed.path; else window.open(signed.path, '_blank');
+    } catch (e) { if (w) w.close(); this._toast('Could not open it.'); }
   }
 
   /* An inspection item can be inspected OR replaced: both reset its clock, but a
@@ -2275,14 +2544,18 @@ class GaragePanel extends HTMLElement {
     if (a === 'odosave') {
       var raw = (this.shadowRoot.getElementById('g-odonow') || {}).value || '';
       var miles = parseFloat(String(raw).replace(/,/g, ''));
-      if (!(miles > 0)) { this._sheetError('Type the miles on the dash.'); return; }
-      this._write({ type: 'garage/set_odometer', miles: miles }, 'Mileage saved');
+      if (!(miles > 0)) { this._sheetError(UNIT === 'h' ? 'Type the hours on the gauge.' : 'Type the miles on the dash.'); return; }
+      this._write({ type: 'garage/set_odometer', miles: miles }, UNIT === 'h' ? 'Hours saved' : 'Mileage saved');
       return;
     }
     if (a === 'zone') { this._zone = this._zone === el.dataset.z ? null : el.dataset.z; this._render(); return; }
     if (a === 'item') { this._open({ kind: 'item', n: n }); return; }
     if (a === 'poster') { this._open({ kind: 'poster' }); return; }
-    if (a === 'close') { this._close(); return; }
+    if (a === 'close') {
+      /* A receipt opened from an entry goes back to that entry, not all the way out. */
+      if (this._sheet && this._sheet.kind === 'receipt' && this._sheet.back) { this._open(this._sheet.back); return; }
+      this._close(); return;
+    }
     if (a === 'tire') { this._open({ kind: 'tire', pos: el.dataset.pos }); return; }
     if (a === 'tile') { this._open({ kind: 'tile', i: +el.dataset.i }); return; }
     if (a === 'trange') { this._sheet.range = el.dataset.r; this._renderSheet(true); return; }
@@ -2290,6 +2563,8 @@ class GaragePanel extends HTMLElement {
     if (a === 'tpos') { this._sheet.pos = el.dataset.pos; this._renderSheet(true); return; }
     if (a === 'tirefix') { this._tireFix(el.dataset.pos); return; }
     if (a === 'export') { this._export(); return; }
+    if (a === 'receipt') { this._open({ kind: 'receipt', name: el.dataset.name, back: this._sheet }); return; }
+    if (a === 'ropen') { this._ropen(el.dataset.name); return; }
     if (a === 'all') { this._showAll = !this._showAll; this._render(); return; }
     if (a === 'log') { this._open({ kind: 'log', sel: n ? [n] : [] }); return; }
     if (a === 'catchup') {
@@ -2427,7 +2702,7 @@ class GaragePanel extends HTMLElement {
     var KIND = { change: 'changed', inspect: 'inspected', rotate: 'rotated', grease: 'greased' };
     try {
       var r = await this._hass.callWS({ type: 'garage/add', entry_id: v.entry_id,
-        entry: { odometer: Math.round(v.odometer), date: today(), items: [{ n: n, action: KIND[it.kind] }] } });
+        entry: { odometer: v.odometer == null ? null : UNIT === 'h' ? v.odometer : Math.round(v.odometer), date: today(), items: [{ n: n, action: KIND[it.kind] }] } });
       this._sheet.doneId = r.result.id;
       await this._load();
       this._renderSheet(true);
