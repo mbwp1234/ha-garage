@@ -102,6 +102,23 @@ def test_tires_are_drawn_opened_and_repaired_end_to_end():
     assert "this._tiresCard(v) + this._tiles() + this._road(v)" in JS
 
 
+def test_tires_card_is_four_corner_tiles():
+    """v0.13: a tile per corner, laid out like the truck, the wheel sagging with its pressure."""
+    card = JS.split("  _tiresCard(v) {")[1].split("\n  _tireSheet(")[0]
+    assert "tile('fl') + tile('fr') + tile('rl') + tile('rr')" in card
+    # every tile is tappable when the tires report, and opens that tire's sheet
+    assert 'data-act="tire" data-pos="\' + p + \'"' in card
+    glyph = JS.split("  _tireSvg(psi, placard, w, street) {")[1].split("\n  _tireState(")[0]
+    # round at the placard, pancaked at half of it
+    assert "(placard - psi) / (placard * 0.5)" in glyph
+    # the TRD wheel rides the sagging axle; a car gets street tread
+    assert "TRD_WHEEL" in glyph and "c.body === 'car'" in card
+    # no reading is a hatched outline and a dash, never a zero
+    assert 'fill="url(#gth)"' in glyph and '<span class="psi miss">—</span>' in card
+    # the old top-down truck is gone
+    assert "_tireBody" not in JS and ".tires .tgrid" not in JS
+
+
 def test_every_tile_opens_a_sheet():
     """v0.9: tiles painted a value and nothing bound a tap, so Fuel or Battery opened nothing."""
     tt = re.search(r"var TT = \{(.*?)\};", JS, re.S).group(1)
