@@ -13,7 +13,8 @@ from .const import DOMAIN, SIGNAL_UPDATED
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
-    add([ServiceDue(hass.data[DOMAIN][entry.entry_id])])
+    rt = hass.data[DOMAIN][entry.entry_id]
+    add([ServiceDue(rt), DongleSettings(rt)])   # unavailable until a "dongle" block is checked
 
 
 class ServiceDue(BinarySensorEntity):
@@ -48,3 +49,25 @@ class ServiceDue(BinarySensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         s = self.rt.summary
         return {"overdue": s.get("over"), "soon": s.get("soon"), "items": s.get("overdue_items")}
+
+
+class DongleSettings(ServiceDue):
+    """On when a dongle setting Garage depends on no longer holds its expected value."""
+    _attr_name = "Dongle settings"
+    _attr_icon = "mdi:cog-transfer"
+
+    def __init__(self, rt) -> None:
+        super().__init__(rt)
+        self._attr_unique_id = f"{rt.entry_id}_dongle_settings"
+
+    @property
+    def available(self) -> bool:
+        return bool(self.rt.dongle_expect) and self.rt.dongle_drift is not None
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.rt.dongle_drift)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"drift": self.rt.dongle_drift, "checked": self.rt.dongle_checked}

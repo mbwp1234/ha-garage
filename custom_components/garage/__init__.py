@@ -62,6 +62,7 @@ from . import stats as gstats
 from . import tires as gtires
 from . import tirepoll as gtirepoll
 from . import sdlog as gsdlog
+from . import dongle as gdongle
 from .store import RECEIPT_TYPES, GarageError, GarageStore, NotFound, StoreConfig
 
 _LOGGER = logging.getLogger(__name__)
@@ -103,6 +104,9 @@ class GarageRuntime:
     tire_cfg: dict[str, Any] = field(default_factory=dict)   # settings.json "tires"
     sdlog: dict[str, Any] | None = None                      # parsed settings.json "sdlog"
     sd_cfg: Any = None                                       # raw settings.json "sdlog"
+    dongle_expect: dict[str, Any] = field(default_factory=dict)   # settings.json "dongle" -> "expect"
+    dongle_drift: list[str] | None = None                    # None until the dongle has answered
+    dongle_checked: str | None = None
 
     def tire_summary(self) -> dict[str, Any]:
         c = self.tire_cfg or {}
@@ -130,6 +134,7 @@ class GarageRuntime:
         self.assumed_mpg = settings.get("mpg") if isinstance(settings.get("mpg"), (int, float)) else None
         self.tire_cfg = settings.get("tires") if isinstance(settings.get("tires"), dict) else {}
         self.sd_cfg = settings.get("sdlog")
+        self.dongle_expect = gdongle.parse_expect(settings.get("dongle"))
         self.statuses = compute(self.schedule, entries, self.odometer, dt_util.now().date(),
                                 settings.get("profile", {}), settings.get("months", {}))
         self.summary = summary(self.statuses, len(entries))
@@ -419,6 +424,8 @@ def _track_learning(hass: HomeAssistant, entry: ConfigEntry, rt: GarageRuntime) 
                 n = await _sd_pull(hass, rt, sd)
                 if n:
                     _LOGGER.debug("Garage %s: %s card-log rows copied", rt.name, n)
+                if rt.dongle_expect:
+                    await _dongle_check(hass, rt, sd)
             except Exception as err:      # away from home, asleep, busy: the next pull catches up
                 _LOGGER.debug("Garage %s: card-log pull failed: %s", rt.name, err)
             finally:
@@ -602,6 +609,41 @@ async def _sd_pull(hass: HomeAssistant, rt: GarageRuntime, sd: dict[str, Any]) -
     return total
 
 
+async def _dongle_check(hass: HomeAssistant, rt: GarageRuntime, sd: dict[str, Any]) -> None:
+    """Read each expected settings component and record what has drifted (dongle.py).
+    Read-only: GET /api/settings/<component>; nothing is ever written back."""
+    import aiohttp
+
+    session = async_get_clientsession(hass)
+    got: dict[str, Any] = {}
+    for comp in rt.dongle_expect:
+        try:
+            async with session.get(f"{sd['url']}/api/settings/{comp}", headers=gsdlog.headers(sd["password"]),
+                                   timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                if resp.status == 200:
+                    got[comp] = await resp.json(content_type=None)
+        except Exception:                 # unreachable: unknown, not drifted
+            pass
+    if not got:
+        return
+    rt.dongle_drift = gdongle.drift(rt.dongle_expect, got)
+    rt.dongle_checked = dt_util.utcnow().isoformat()
+    async_dispatcher_send(hass, SIGNAL_UPDATED.format(rt.entry_id))
+
+
+SECRET_KEYS = {"password", "token", "api_key", "secret"}
+
+
+def _public_settings(data: Any) -> Any:
+    """settings.json as the panel may see it: every password/token anywhere in it removed.
+    Any signed-in user can open the panel; the dongle's admin password stays server-side."""
+    if isinstance(data, dict):
+        return {k: _public_settings(v) for k, v in data.items() if k.lower() not in SECRET_KEYS}
+    if isinstance(data, list):
+        return [_public_settings(v) for v in data]
+    return data
+
+
 def _sd_convert(v: float, src: str | None, dst: str | None) -> float | None:
     """A card value in the entity's unit. None when the two units can't be matched: a chart
     with the wrong unit is worse than a gap."""
@@ -745,7 +787,7 @@ async def ws_get(hass, connection, msg):
     except OSError:
         receipts = {}
     connection.send_result(msg["id"], {"vehicles": vehicles, "vehicle": snapshot(rt),
-                                       "log": log, "settings": settings, "receipts": receipts})
+                                       "log": log, "settings": _public_settings(settings), "receipts": receipts})
 
 
 async def _ws_write(hass, connection, msg, work):

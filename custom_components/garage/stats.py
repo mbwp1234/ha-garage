@@ -20,7 +20,7 @@ MAX_REST = 120
 
 
 def empty() -> dict[str, Any]:
-    return {"version": 1, "fuel_last": None, "refuels": [], "rest": []}
+    return {"version": 2, "fuel_last": None, "refuels": [], "rest": []}
 
 
 def refuel_threshold(tank_l: float | None) -> float:
@@ -28,18 +28,62 @@ def refuel_threshold(tank_l: float | None) -> float:
     return max(8.0, 0.10 * tank_l) if tank_l else 8.0
 
 
+STOP_S = 180          # readings only stop while the engine is off; pumping takes longer than this
+CONFIRM = 4           # readings after a stop whose median must hold the rise
+RECENT = 9            # readings the level is the median of
+
+
+def _ts(at: Any) -> float | None:
+    from datetime import datetime
+    try:
+        return datetime.fromisoformat(str(at).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def _median(xs: list[float]) -> float:
+    xs = sorted(xs)
+    n = len(xs)
+    return xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2
+
+
 def on_fuel(state: dict[str, Any], litres: float, odometer: float | None, at: str,
             tank_l: float | None) -> dict[str, Any] | None:
-    """Feed one real tank reading. Returns the refuel event if this reading is one."""
+    """Feed one tank reading. Returns the fill-up event once one is confirmed.
+
+    A tank sender sloshes: on 2026-12-02 a low tank read anywhere from 6.5 to 24 L within
+    minutes of driving, and three jumps were taken for fill-ups. So a fill-up must
+      1. happen across a STOP: readings only pause while the engine is off (>= STOP_S apart),
+         and nobody refuels a moving truck;
+      2. hold: the median of the first CONFIRM readings after the stop is still a rise of at
+         least the threshold over the level before it.
+    The level itself is the median of the last RECENT readings since the engine started."""
     if litres is None or litres < 0:
         return None
     last = state.get("fuel_last")
+    recent = list(state.get("fuel_recent") or [])
+    pend = state.get("fuel_pending")
+    now, prev = _ts(at), _ts(last["at"]) if last else None
+    stopped = now is not None and prev is not None and now - prev >= STOP_S
     event = None
-    if last is not None and litres - float(last["litres"]) >= refuel_threshold(tank_l):
-        event = {"at": at, "odometer": odometer, "before": round(float(last["litres"]), 1), "after": round(litres, 1)}
-        state.setdefault("refuels", []).append(event)
-        state["refuels"] = state["refuels"][-MAX_REFUELS:]
-    state["fuel_last"] = {"litres": round(litres, 1), "odometer": odometer, "at": at}
+    if pend:
+        pend["after"].append(litres)
+        if len(pend["after"]) >= CONFIRM:
+            after = _median(pend["after"])
+            if after - pend["before"] >= refuel_threshold(tank_l):
+                event = {"at": pend["at"], "odometer": pend["odometer"],
+                         "before": round(pend["before"], 1), "after": round(after, 1)}
+                state.setdefault("refuels", []).append(event)
+                state["refuels"] = state["refuels"][-MAX_REFUELS:]
+            pend = None
+    elif stopped and last is not None and litres - float(last["litres"]) >= refuel_threshold(tank_l):
+        pend = {"at": at, "odometer": odometer, "before": float(last["litres"]), "after": [litres]}
+    if stopped:
+        recent = []                       # a new drive: the level starts from a still tank
+    recent = (recent + [litres])[-RECENT:]
+    state["fuel_recent"] = recent
+    state["fuel_pending"] = pend
+    state["fuel_last"] = {"litres": round(_median(recent), 1), "odometer": odometer, "at": at}
     return event
 
 
@@ -59,8 +103,20 @@ def on_battery_sleep(state: dict[str, Any], volts: float, at: str) -> None:
 
 
 def clean(state: dict[str, Any]) -> dict[str, Any]:
-    """Drop rest samples taken while charging (recorded before v0.10.0 checked for it)."""
+    """Drop rest samples taken while charging (recorded before v0.10.0 checked for it), and,
+    once, the fill-ups that were tank slosh (recorded before v0.17.0 required a stop): those
+    came in bursts minutes apart, and nobody fills a tank twice inside an hour."""
     state["rest"] = [r for r in state.get("rest", []) if isinstance(r.get("v"), (int, float)) and r["v"] < CHARGING_V]
+    if int(state.get("version") or 1) < 2:
+        refs = state.get("refuels") or []
+        ts = [_ts(r.get("at")) for r in refs]
+        burst = set()
+        for i in range(len(refs)):
+            for j in range(len(refs)):
+                if i != j and ts[i] is not None and ts[j] is not None and abs(ts[i] - ts[j]) < 3600:
+                    burst.add(i)
+        state["refuels"] = [r for i, r in enumerate(refs) if i not in burst]
+        state["version"] = 2
     return state
 
 
