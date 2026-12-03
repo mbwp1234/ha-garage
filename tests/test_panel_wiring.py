@@ -183,3 +183,8 @@ def test_home_orb_goes_back_to_skylight_on_a_phone():
     assert 'data-act="home" aria-label="Home"' in JS
     assert "if (a === 'home') {" in JS and "history.pushState(null, '', '/skylight-phone')" in JS
     assert "new Event('location-changed'" in JS
+
+
+def test_catch_up_rows_do_not_inherit_the_button_height():
+    # .cu is both the 44px "Catch up" button and a catch-up sheet row: the row clipped its own text.
+    assert "'.cus .cu{height:auto;" in JS

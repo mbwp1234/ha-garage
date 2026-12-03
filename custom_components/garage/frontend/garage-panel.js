@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.15.0';
+var VERSION = '0.15.1';
 var TAG = 'garage-panel-' + VERSION.replace(/\./g, '-');
 if (customElements.get(TAG)) return;
 
@@ -250,7 +250,8 @@ var CSS = [
 '.visits button{flex:none;height:36px;padding:0 12px;border-radius:18px;background:var(--card2);border:2px solid transparent;font-size:12.5px;font-weight:600;color:var(--ink2)}',
 '.visits button[aria-pressed="true"]{border-color:var(--cav);background:color-mix(in srgb,var(--cav) 14%,var(--card2));color:var(--ink)}',
 '.cus{display:flex;flex-direction:column;gap:10px}',
-'.cu{padding:14px;border-radius:20px;background:var(--card2);display:flex;flex-direction:column;gap:12px}',
+/* .cu is also the Catch up button (height:44px): a sheet row must not inherit it */
+'.cus .cu{height:auto;padding:14px;border-radius:20px;background:var(--card2);display:flex;flex-direction:column;gap:12px}',
 '.cuh{display:flex;align-items:center;gap:10px}',
 '.cuh .nb{width:26px;height:26px}',
 '.nb.sel{background:var(--cav);color:#fff}:host([dark]) .nb.sel{color:#0A0E18}',
@@ -259,7 +260,7 @@ var CSS = [
 '.seg.sm button{height:36px;padding:0 12px;border-radius:16px;font-size:12.5px}',
 '.seg.sm button[aria-pressed="true"]{background:var(--cav);color:#fff;box-shadow:none}:host([dark]) .seg.sm button[aria-pressed="true"]{color:#0A0E18}',
 '.seg.sm button[data-m="unsure"][aria-pressed="true"]{background:var(--ink2);color:var(--card)}',
-'.cu .fld{background:var(--card)}',
+'.cus .cu .fld{background:var(--card)}',
 '.acts{display:flex;flex-direction:column;gap:8px}',
 '.act{display:grid;grid-template-columns:minmax(0,1fr) 210px;align-items:center;gap:10px;font-size:13px;font-weight:600;padding-left:4px}',
 '.act .seg button{height:36px}',
