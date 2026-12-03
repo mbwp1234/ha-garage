@@ -62,3 +62,20 @@ def test_delayed_ask_runs_on_the_event_loop():
     for c in calls:
         assert "lambda" not in c, c
     assert re.search(r"@callback\s+def ask_later\(", src)
+
+
+def test_missing_tires_are_asked_again():
+    cfg = tp.parse_config({"url": "http://d", "requests": [REQ, dict(REQ, kind="temp")]})
+    assert cfg["retry_s"] == 60 and cfg["retries"] == 10
+    assert tp.missing(cfg, {"fr", "rl"}) == {"fl", "rr"}      # the 2026-12-03 start read
+    assert tp.missing(cfg, {"fl", "fr", "rl", "rr"}) == set()
+    assert tp.parse_config({"url": "http://d", "retries": 0, "requests": [REQ]})["retries"] == 0
+
+
+def test_retry_runs_on_the_event_loop_and_only_while_running():
+    src = (pathlib.Path(__file__).parents[1] / "custom_components/garage/__init__.py").read_text()
+    i = src.index("def retry_later")
+    assert "@callback" in src[i - 40:i]
+    assert "RUNNING_V" in src[i:i + 300]
+    assert "async_call_later(hass, poll[\"retry_s\"], retry_later)" in src
+    assert 'last["have"], last["tries"] = set(), 0' in src
