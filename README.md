@@ -42,6 +42,14 @@ To show a picture of the vehicle in the panel, put `truck.png` or `vehicle.png` 
 
 Example: `{"kind": "trans", "entity": "sensor.<vehicle>_atf_temp"}`, `{"kind": "parked", "phone": "device_tracker.<phone>", "audio": "sensor.<phone>_audio_output", "place": "sensor.<phone>_geocoded_location"}`.
 
+## Engine hours
+
+A schedule with `"unit": "h"` (the bundled Sea-Doo Spark one) runs on engine hours instead of miles: readings keep a tenth, intervals read "100 h or 12 mo, whichever first", and an item with `"normal": null` is time-only (winterizing). The page swaps the road map for a season strip; `settings.json` can carry `"season": [5, 9]` (first and last month on the water).
+
+## Receipts
+
+Each log entry can carry receipt photos or PDFs, kept on the share at `receipts/<folder>/<date>-<entry id>[-<page>].<ext>` beside the vehicle folders, so a tool can be given write access to that folder alone. Add them from the entry's edit sheet, or drop files with that name into the folder. They print at the back of the service record; pass `receipts: false` to `garage/export` (or `?receipts=0` on the record URL) to leave them out.
+
 ## Development
 
 ```

@@ -28,6 +28,15 @@ def _fmt(n: float | int | None) -> str:
     return "—" if n is None else f"{int(round(n)):,}"
 
 
+def _fmtu(n: float | int | None, unit: str) -> str:
+    """A reading in the schedule's unit: whole miles, or engine hours to a tenth."""
+    if n is None:
+        return "—"
+    if unit == "h":
+        return f"{float(n):,.1f}".rstrip("0").rstrip(".") + " h"
+    return f"{_fmt(n)} mi"
+
+
 def _date(d: str | None) -> str:
     if not d:
         return "—"
@@ -99,12 +108,14 @@ def has_costs(entries: list[dict[str, Any]]) -> bool:
 
 def build_csv(schedule: dict[str, Any], entries: list[dict[str, Any]], costs: bool = False) -> str:
     by_n = {int(it["n"]): it for it in schedule["items"]}
+    unit = schedule.get("unit", "mi")
     costs = costs and has_costs(entries)
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["Date", "Odometer (mi)", "Work performed", "Performed by", "Notes"] + (["Cost"] if costs else []) + ["Corrected"])
+    w.writerow(["Date", "Hours" if unit == "h" else "Odometer (mi)", "Work performed", "Performed by", "Notes"] + (["Cost"] if costs else []) + ["Corrected"])
     for e in _sorted(entries):
-        row = [e.get("date") or "", "" if e.get("odometer") is None else int(e["odometer"]),
+        odo = e.get("odometer")
+        row = [e.get("date") or "", "" if odo is None else (float(odo) if unit == "h" else int(odo)),
                "; ".join(_work(e, by_n)), BY.get(e.get("by") or "", ""), e.get("notes") or ""]
         if costs:
             row.append("" if e.get("cost") is None else f"{e['cost']:.2f}")
@@ -115,9 +126,13 @@ def build_csv(schedule: dict[str, Any], entries: list[dict[str, Any]], costs: bo
 
 def build_html(schedule: dict[str, Any], entries: list[dict[str, Any]], statuses: list[Any],
                name: str, odometer: float | None, today: date,
-               info: dict[str, Any] | None = None, costs: bool = False) -> str:
-    """`statuses` are schedule.ItemStatus (or their as_dict()); `info` is settings['vehicle']."""
+               info: dict[str, Any] | None = None, costs: bool = False,
+               receipts: list[dict[str, Any]] | None = None) -> str:
+    """`statuses` are schedule.ItemStatus (or their as_dict()); `info` is settings['vehicle'].
+    `receipts`: [{date, work, name, mime, data (base64, images only)}], printed at the back."""
     info = info or {}
+    unit = schedule.get("unit", "mi")
+    U = lambda n: _fmtu(n, unit)
     by_n = {int(it["n"]): it for it in schedule["items"]}
     rows = _sorted(entries)
     costs = costs and has_costs(entries)
@@ -132,7 +147,7 @@ def build_html(schedule: dict[str, Any], entries: list[dict[str, Any]], statuses
     ident = []
     if info.get("vin"):
         ident.append(f"<div><span>VIN</span><b class=mono>{_e(info['vin'])}</b></div>")
-    ident.append(f"<div><span>Odometer</span><b>{_fmt(odometer)} mi</b></div>")
+    ident.append(f"<div><span>{'Hours' if unit == 'h' else 'Odometer'}</span><b>{U(odometer)}</b></div>")
     ident.append(f"<div><span>Record date</span><b>{_e(_date(today.isoformat()))}</b></div>")
 
     facts = [f"<div><b>{len(rows)}</b><span>services logged</span></div>",
@@ -140,18 +155,22 @@ def build_html(schedule: dict[str, Any], entries: list[dict[str, Any]], statuses
     if oil_count:
         facts.append(f"<div><b>{oil_count}</b><span>oil changes</span></div>")
     if oil_every:
-        facts.append(f"<div><b>{_fmt(oil_every)} mi</b><span>average between oil changes</span></div>")
+        facts.append(f"<div><b>{U(oil_every)}</b><span>average between oil changes</span></div>")
 
     stat_rows = []
     for s in sorted(sts, key=lambda s: s["n"]):
         sc = by_n.get(int(s["n"]), {})
-        every = f"{_fmt(s['interval'])} mi"
+        mo = s.get("months")
+        if s.get("interval") is None:
+            every = f"every {mo} mo" if mo else "—"
+        else:
+            every = U(s["interval"]) + (f" or {mo} mo" if mo and unit == "h" else "")
         if s.get("profile") == "severe":
             every += " <i>severe-service</i>"
         if sc.get("first") and not s.get("last_date"):
-            every = f"first at {_fmt(sc['first'])}, then {every}"
+            every = f"first at {U(sc['first'])}, then {every}"
         if s.get("last_date") or s.get("last_odometer") is not None:
-            last = f"{_e(_date(s.get('last_date')))}<small>{_fmt(s.get('last_odometer'))} mi</small>"
+            last = f"{_e(_date(s.get('last_date')))}<small>{U(s.get('last_odometer'))}</small>"
         else:
             last = "<span class=dim>No record</span>"
         st = s["status"]
@@ -159,7 +178,14 @@ def build_html(schedule: dict[str, Any], entries: list[dict[str, Any]], statuses
             label = "Not yet due"
         else:
             label = STATUS.get(st, st)
-        due = "—" if s.get("due_at") is None or st == "nolog" else f"{_fmt(s['due_at'])} mi"
+        if st == "nolog":
+            due = "—"
+        elif s.get("due_at") is not None:
+            due = U(s["due_at"])
+        elif s.get("due_date"):
+            due = _e(_date(s["due_date"]))
+        else:
+            due = "—"
         stat_rows.append(f"<tr><td>{_e(sc.get('name', s.get('name')))}</td><td>{every}</td><td>{last}</td>"
                          f"<td class=num>{due}</td><td><span class='st {st}'>{_e(label)}</span></td></tr>")
 
@@ -176,7 +202,9 @@ def build_html(schedule: dict[str, Any], entries: list[dict[str, Any]], statuses
         if costs:
             c = e.get("cost")
             cost = "<td class=num>" + ("—" if c is None else f"${c:,.2f}") + "</td>"
-        log_rows.append(f"<tr><td class=when>{_e(_date(e.get('date')))}{mark}</td><td class=num>{_fmt(e.get('odometer'))}</td>"
+        odo = e.get("odometer")
+        odo_s = "—" if odo is None else (f"{float(odo):,.1f}".rstrip("0").rstrip(".") if unit == "h" else _fmt(odo))
+        log_rows.append(f"<tr><td class=when>{_e(_date(e.get('date')))}{mark}</td><td class=num>{odo_s}</td>"
                         f"<td><ul>{work}</ul>{note}</td><td>{_e(BY.get(e.get('by') or '', ''))}</td>{cost}</tr>")
     if not log_rows:
         log_rows.append(f"<tr><td colspan={5 if costs else 4} class=dim>Nothing has been logged.</td></tr>")
@@ -186,9 +214,19 @@ def build_html(schedule: dict[str, Any], entries: list[dict[str, Any]], statuses
         foot.append("† Entry corrected after it was first recorded.")
     foot.append(f"Prepared {_e(_date(today.isoformat()))} from the owner’s maintenance log.")
 
+    rc = []
+    for r in receipts or []:
+        cap = f"<figcaption><b>{_e(_date(r.get('date')))}</b> · {_e(r.get('work') or '')}</figcaption>"
+        if r.get("data") and str(r.get("mime", "")).startswith("image/"):
+            rc.append(f"<figure>{cap}<img src=\"data:{_e(r['mime'])};base64,{r['data']}\" alt=\"Receipt\"></figure>")
+        else:
+            rc.append(f"<figure>{cap}<p class=dim>{_e(r.get('name', ''))} (kept on file)</p></figure>")
+    receipt_html = f"<h2 class=rch>Receipts</h2><div class=receipts>{''.join(rc)}</div>" if rc else ""
+
     return TEMPLATE.format(
         title=_e(title), ident="".join(ident), facts="".join(facts),
-        status="".join(stat_rows), log="".join(log_rows),
+        status="".join(stat_rows), log="".join(log_rows), receipts=receipt_html,
+        miles_head="Hours" if unit == "h" else "Miles",
         cost_head="<th class=num>Cost</th>" if costs else "",
         foot="".join(f"<p>{f}</p>" for f in foot),
     )
@@ -237,6 +275,11 @@ li+li{{margin-top:1px}}
 sup{{color:var(--dim);margin-left:2px}}
 .st{{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}}
 .st.ok{{color:var(--ok)}}.st.soon{{color:var(--soon)}}.st.over{{color:var(--over)}}.st.nolog{{color:var(--none);border-style:dashed}}
+.receipts{{display:flex;flex-direction:column;gap:18px}}
+.receipts figure{{margin:0;break-inside:avoid}}
+.receipts figcaption{{font-size:12px;margin-bottom:6px}}
+.receipts img{{max-width:100%;max-height:900px;border:1px solid var(--rule);border-radius:6px}}
+@media print{{.rch{{break-before:page}}}}
 footer{{margin-top:24px;padding-top:10px;border-top:1px solid var(--rule);color:var(--dim);font-size:11px}}
 footer p{{margin:2px 0}}
 .bar{{position:sticky;top:0;display:flex;justify-content:flex-end;margin:-28px -32px 12px}}
@@ -252,7 +295,8 @@ footer p{{margin:2px 0}}
 <h2>Where everything stands</h2>
 <table class="status"><thead><tr><th>Item</th><th>Interval</th><th>Last done</th><th class=num>Next due</th><th>Status</th></tr></thead><tbody>{status}</tbody></table>
 <h2>Service history</h2>
-<table><thead><tr><th>Date</th><th class=num>Miles</th><th>Work performed</th><th>By</th>{cost_head}</tr></thead><tbody>{log}</tbody></table>
+<table><thead><tr><th>Date</th><th class=num>{miles_head}</th><th>Work performed</th><th>By</th>{cost_head}</tr></thead><tbody>{log}</tbody></table>
+{receipts}
 <footer>{foot}</footer>
 </body></html>
 """

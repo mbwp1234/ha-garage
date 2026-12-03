@@ -7,7 +7,12 @@ Layout under <mount>/<folder>/:
     stats.json                   learned: last tank reading, fill-ups, battery at rest
     backups/log-<date>.json      a snapshot taken before the first write of each day
     exports/                     service records made for a sale (HTML + CSV)
-    receipts/                    photos linked from entries (later)
+
+Receipts live beside the vehicle folders, under <mount>/receipts/<folder>/, so a chat that
+files receipts can be given that folder alone (the vehicle folders hold passwords):
+
+    receipts/<folder>/<date>-<entry id>.<ext>      e.g. 2026-12-02-e6d0d579b059.jpg
+                                                   (-2, -3 … for a second page)
 
 Nothing is ever deleted: removing an entry marks it `deleted` and keeps it in the file.
 """
@@ -29,6 +34,12 @@ STATS_FILE = "stats.json"
 BACKUP_DIR = "backups"
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+RECEIPT_DIR = "receipts"
+RECEIPT_TYPES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp",
+                 "heic": "image/heic", "gif": "image/gif", "pdf": "application/pdf"}
+# <date>-<entry id>[-<page>].<ext>; anything else in the folder (an "-unlogged" file) is left alone.
+RECEIPT_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})-([0-9a-f]{6,32})(?:-(\d{1,2}))?\.([A-Za-z]{3,4})$")
+RECEIPT_MAX = 25 * 1024 * 1024
 ACTIONS = {"changed", "inspected", "rotated", "greased"}
 BY = {"self", "dealer", "shop", ""}
 PROFILES = {"normal", "severe"}
@@ -61,6 +72,7 @@ class StoreConfig:
     mount_path: str
     folder: str
     require_mount: bool = True
+    decimals: int = 0              # 1 for engine hours (42.6 h); miles stay whole
 
 
 class GarageStore:
@@ -110,6 +122,55 @@ class GarageStore:
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(src.read_bytes())
 
+    # ------------------------------------------------------------ receipts
+    @property
+    def receipt_root(self) -> Path:
+        return self.mount / RECEIPT_DIR / (self.config.folder or "vehicle")
+
+    def receipts(self) -> dict[str, list[str]]:
+        """Entry id -> its receipt files, page order. A missing folder is no receipts, not an error."""
+        out: dict[str, list[tuple[int, str]]] = {}
+        d = self.receipt_root
+        if not d.is_dir():
+            return {}
+        for p in d.iterdir():
+            m = RECEIPT_RE.match(p.name)
+            if not m or m.group(4).lower() not in RECEIPT_TYPES or not p.is_file():
+                continue
+            out.setdefault(m.group(2), []).append((int(m.group(3) or 1), p.name))
+        return {k: [n for _, n in sorted(v)] for k, v in out.items()}
+
+    def receipt_path(self, name: str) -> Path | None:
+        """The file for a name the panel asks for, only if it is a receipt and really there."""
+        m = RECEIPT_RE.match(name or "")
+        if not m or m.group(4).lower() not in RECEIPT_TYPES:
+            return None
+        p = self.receipt_root / name
+        return p if p.is_file() else None
+
+    def save_receipt(self, log_id: str, data: bytes, ext: str) -> str:
+        ext = (ext or "").lower().lstrip(".")
+        if ext not in RECEIPT_TYPES:
+            raise GarageError("That isn't a photo or a PDF.")
+        if not data:
+            raise GarageError("The file was empty.")
+        if len(data) > RECEIPT_MAX:
+            raise GarageError("That file is over 25 MB.")
+        self._require()
+        with self._lock:
+            entry = next((e for e in self.log().get("entries", []) if e.get("id") == log_id and not e.get("deleted")), None)
+            if entry is None:
+                raise NotFound("No such entry.")
+            date_s = entry.get("date") or self._today().isoformat()
+            d = self.receipt_root
+            d.mkdir(parents=True, exist_ok=True)
+            page = len(self.receipts().get(log_id, [])) + 1
+            name = f"{date_s}-{log_id}{'' if page == 1 else f'-{page}'}.{ext}"
+            tmp = d / f".{name}.{uuid.uuid4().hex}.tmp"
+            tmp.write_bytes(data)
+            os.replace(tmp, d / name)
+            return name
+
     # ------------------------------------------------------------ reads
     def log(self) -> dict[str, Any]:
         with self._lock:
@@ -138,9 +199,9 @@ class GarageStore:
                 out["odometer"] = None
             else:
                 try:
-                    o = int(round(float(str(odo).replace(",", ""))))
+                    o = self._reading(odo)
                 except ValueError as err:
-                    raise GarageError("Odometer must be a number of miles.") from err
+                    raise GarageError("Odometer must be a number.") from err
                 if not 0 <= o <= 2_000_000:
                     raise GarageError("Odometer is out of range.")
                 out["odometer"] = o
@@ -245,12 +306,16 @@ class GarageStore:
                 (out / name).write_text(text, encoding="utf-8")
         return str(out)
 
+    def _reading(self, raw: Any) -> float | int:
+        v = float(str(raw).replace(",", ""))
+        return round(v, self.config.decimals) if self.config.decimals else int(round(v))
+
     def set_odometer(self, miles: Any) -> dict[str, Any]:
         """A reading typed off the dash, for a vehicle with no odometer sensor. Dated today."""
         try:
-            m = int(round(float(str(miles).replace(",", ""))))
+            m = self._reading(miles)
         except (TypeError, ValueError) as err:
-            raise GarageError("Mileage must be a number of miles.") from err
+            raise GarageError("That must be a number.") from err
         if not 0 < m <= 2_000_000:
             raise GarageError("Mileage is out of range.")
         with self._lock:

@@ -61,8 +61,9 @@ def fixture(folder: Path, odometer: float | None, schedule_id: str, states: dict
     me = {"entry_id": "dev", "name": vehicle["name"], "summary": vehicle["summary"]}
     vs = [me] + [{"entry_id": f"other{i}", "name": o[0], "summary": {"over": o[1], "soon": o[2], "nolog": o[3]}}
                  for i, o in enumerate(others or [])]
+    rc = json.loads((folder / "receipts.json").read_text()) if (folder / "receipts.json").exists() else {}
     return {"vehicles": vs, "vehicle": vehicle, "log": log,
-            "settings": settings, "states": states}
+            "settings": settings, "states": states, "receipts": rc}
 
 
 TIRES_DEMO = "file"
@@ -224,6 +225,21 @@ def main() -> None:
             pg.screenshot(path=str(OUT / f"{nm}.png"))
             pg.evaluate("() => el.shadowRoot.querySelector('[data-act=close].x').click()")
             pg.wait_for_timeout(400)
+        # A receipt: open the first entry that has one, then its picture.
+        rid = next((e["id"] for e in fix["log"] if fix["receipts"].get(e["id"])), None)
+        if rid:
+            pg.evaluate("id => el.shadowRoot.querySelector('[data-act=edit][data-id=\"' + id + '\"]').click()", rid)
+            pg.wait_for_timeout(600)
+            pg.screenshot(path=str(OUT / "sheet-edit-receipt.png"))
+            pg.evaluate("() => el.shadowRoot.querySelector('[data-act=receipt]').click()")
+            pg.wait_for_timeout(600)
+            pg.screenshot(path=str(OUT / "sheet-receipt.png"))
+            pg.evaluate("() => el.shadowRoot.querySelector('[data-act=close].x').click()")
+            pg.wait_for_timeout(400)
+            back = pg.evaluate("() => el._sheet && el._sheet.kind")
+            shots.append(("receipt-close-returns-to", [] if back == "log" else ["closed to " + str(back)], None))
+            pg.evaluate("() => el._close()")
+            pg.wait_for_timeout(300)
         tiles = fix["settings"].get("tiles") or []
         want = range(len(tiles)) if "all" in a.tile else [int(x) for x in a.tile]
         for i in want:

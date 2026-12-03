@@ -62,7 +62,7 @@ def test_missing_mileage_is_a_dash_not_zero():
 
 
 def test_missing_odometer_reads_as_a_dash():
-    assert "<b>— mi</b>" in _page(odo=None)
+    assert "<b>—</b>" in _page(odo=None)
 
 
 def test_corrected_entry_is_marked_and_footnoted():

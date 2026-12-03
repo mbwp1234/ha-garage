@@ -10,7 +10,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import PERCENTAGE, STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfElectricPotential, UnitOfLength
+from homeassistant.const import PERCENTAGE, STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfElectricPotential, UnitOfLength, UnitOfTime
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -19,6 +19,17 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import DistanceConverter
 
 from .const import DOMAIN, MAX_ODO_JUMP, SIGNAL_UPDATED
+
+def _hours(rt) -> bool:
+    """A vehicle whose schedule runs on engine hours (a jet ski) rather than miles."""
+    return rt.schedule.get("unit") == "h"
+
+
+def _as_hours(ent) -> None:
+    ent._attr_device_class = SensorDeviceClass.DURATION
+    ent._attr_native_unit_of_measurement = UnitOfTime.HOURS
+    ent._attr_suggested_display_precision = 1
+
 
 ICONS = {"over": "mdi:wrench-clock", "soon": "mdi:wrench-clock-outline", "nolog": "mdi:help-circle-outline",
          "ok": "mdi:wrench-check-outline"}
@@ -65,6 +76,10 @@ class OdometerSensor(_Base, RestoreSensor):
 
     def __init__(self, rt) -> None:
         super().__init__(rt, "odometer")
+        if _hours(rt):
+            _as_hours(self)
+            self._attr_name = "Hours (last known)"
+            self._attr_icon = "mdi:timer-outline"
         self._pending: float | None = None
         self._pending_hits = 0
 
@@ -100,7 +115,10 @@ class OdometerSensor(_Base, RestoreSensor):
         except ValueError:
             return False
         unit = state.attributes.get("unit_of_measurement")
-        if unit and unit != UnitOfLength.MILES:
+        if _hours(self.rt):
+            if unit and unit not in (UnitOfTime.HOURS, "h"):
+                return False
+        elif unit and unit != UnitOfLength.MILES:
             try:
                 value = DistanceConverter.convert(value, unit, UnitOfLength.MILES)
             except Exception:  # noqa: BLE001 - an unknown unit is not a reading
@@ -147,6 +165,8 @@ class ItemSensor(_Base):
 
     def __init__(self, rt, item: dict[str, Any]) -> None:
         super().__init__(rt, f"item_{item['n']}")
+        if _hours(rt):
+            _as_hours(self)
         self.n = int(item["n"])
         self._attr_name = f"{item['short']} due in"
 
