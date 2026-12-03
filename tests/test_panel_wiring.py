@@ -177,3 +177,9 @@ def test_receipts_are_wired_end_to_end():
 
 def test_receipt_close_returns_to_its_entry():
     assert "this._sheet.kind === 'receipt' && this._sheet.back) { this._open(this._sheet.back)" in JS
+
+
+def test_home_orb_goes_back_to_skylight_on_a_phone():
+    assert 'data-act="home" aria-label="Home"' in JS
+    assert "if (a === 'home') {" in JS and "history.pushState(null, '', '/skylight-phone')" in JS
+    assert "new Event('location-changed'" in JS
