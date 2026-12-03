@@ -1,0 +1,99 @@
+"""The SD-card log: parsing the dongle's export, its clock journal, and the copy on the share."""
+from datetime import datetime, timezone
+import importlib.util, pathlib, json
+
+spec = importlib.util.spec_from_file_location(
+    "sdlog", pathlib.Path(__file__).parents[1] / "custom_components/garage/sdlog.py")
+sd = importlib.util.module_from_spec(spec); spec.loader.exec_module(sd)
+
+ROOT = pathlib.Path(__file__).parents[1] / "custom_components" / "garage"
+INIT = (ROOT / "__init__.py").read_text()
+JS = (ROOT / "frontend" / "garage-panel.js").read_text()
+UTC = timezone.utc
+
+# The shape the dongle answered with on 2026-12-03 (values made up).
+PAGE = "\n".join([
+    '{"_file":"dl_1700000000.jsonl"}',
+    '{"ts":1700000010000,"param":"device.batt_voltage","value":12.57}',
+    '{"ts":1700000020000,"param":"car.ODOMETER","value":137000.5}',
+    '{"ts":1700000030000,"param":"car.FUEL_L","value":"n/a"}',
+    '{"_cursor":"1700000000:399","more":true}',
+])
+
+
+def test_config_falls_back_to_the_tire_poll_dongle():
+    assert sd.parse_config(None) is None
+    assert sd.parse_config({"enabled": False}, {"url": "http://d"}) is None
+    c = sd.parse_config({"map": {"ODOMETER": "sensor.x_odometer", "bad": 3}}, {"url": "http://d/", "password": "pw"})
+    assert c["url"] == "http://d" and c["password"] == "pw" and c["map"] == {"ODOMETER": "sensor.x_odometer"}
+    assert c["every_min"] == 60 and c["after_stop_s"] == 180
+
+
+def test_a_page_gives_rows_cursor_and_drops_non_numbers():
+    rows, cur, more, f = sd.parse_page(PAGE, None, {}, 0)
+    assert cur == "1700000000:399" and more is True and f == "dl_1700000000.jsonl"
+    assert rows == [[1700000010.0, "batt_voltage", 12.57], [1700000020.0, "ODOMETER", 137000.5]]
+
+
+def test_an_error_answer_is_no_rows_and_no_cursor():
+    rows, cur, more, _ = sd.parse_page("params stream is not jsonl or csv", None, {}, 0)
+    assert rows == [] and cur is None and more is False
+
+
+def test_clock_steps_shift_rows_written_before_them():
+    j = sd.parse_journal("\n".join([
+        '{"ev":"boot","boot":1,"ts":1700000000000,"up_ms":5000,"valid":false,"source":"rtc"}',
+        '{"ev":"step","boot":1,"ts_before":1700000050000,"ts_after":1700000110000,"delta_ms":60000,"files":["dl_1700000000.jsonl"]}',
+    ]))
+    assert sd.shift(j, "dl_1700000000.jsonl", 1700000010000) == 1700000070000   # before the step: moved
+    assert sd.shift(j, "dl_1700000000.jsonl", 1700000200000) == 1700000200000   # after it: untouched
+    assert sd.shift(j, "dl_other.jsonl", 1700000010000) == 1700000010000        # step didn't touch that file
+    rows, *_ = sd.parse_page(PAGE, None, j, 0)
+    assert rows[0][0] == 1700000070.0
+
+
+def test_device_clock_offset():
+    now = datetime(2026, 12, 3, 22, 17, 32, tzinfo=UTC)
+    assert sd.rtc_offset_ms({"time": "2026-12-03T22:17:30Z"}, now) == 2000
+    assert sd.rtc_offset_ms(None, now) == 0
+
+
+def test_cursor_starts_at_the_oldest_file_and_notices_a_rolled_one():
+    ls = {"entries": [{"name": "dl_20.jsonl"}, {"name": "clock.jsonl"}, {"name": "dl_10.jsonl"}, {"name": "dl_5.db"}]}
+    assert sd.first_cursor(ls) == "10:0"
+    assert sd.cursor_file_alive("20:399", ls) and not sd.cursor_file_alive("7:12", ls)
+    assert sd.first_cursor({"entries": []}) is None
+
+
+def test_rows_round_trip_through_the_share_by_local_day(tmp_path):
+    t = datetime(2026, 12, 3, 23, 59, tzinfo=UTC).timestamp()
+    rows = [[t, "ODOMETER", 1.0], [t + 120, "ODOMETER", 2.0], [t + 120, "ODOMETER", 2.0], [t + 60, "LV_V", 13.9]]
+    assert sd.append_rows(tmp_path, rows, UTC) == 4
+    assert sorted(p.name for p in (tmp_path / "sdlog").iterdir()) == ["2026-12-03.jsonl", "2026-12-04.jsonl"]
+    got = sd.read_window(tmp_path, {"ODOMETER"}, t - 1, t + 600, UTC)
+    assert got == {"ODOMETER": [[t, 1.0], [t + 120, 2.0]]}                     # duplicate copied twice: once
+    assert sd.read_window(tmp_path, {"ODOMETER"}, t, t + 120, UTC) == {"ODOMETER": []}   # strictly inside
+
+
+def test_state_survives_and_thinning_keeps_the_ends(tmp_path):
+    sd.write_state(tmp_path, {"cursor": "1:2"})
+    assert sd.read_state(tmp_path) == {"cursor": "1:2"}
+    pts = [[i, i] for i in range(5000)]
+    th = sd.thin(pts, 100)
+    assert len(th) == 100 and th[0] == [0, 0] and th[-1] == [4999, 4999]
+
+
+def test_it_is_wired_and_never_touches_live_states():
+    assert "register_command(hass, ws_sdlog)" in INIT and '"garage/sdlog"' in INIT
+    assert "async_call_later(hass, sd[\"after_stop_s\"], pull_later)" in INIT
+    assert "_sd_pull(hass, rt, sd)" in INIT
+    block = INIT[INIT.index("async def _sd_pull"):INIT.index("def _items_arg")]
+    for bad in ("async_set", "async_import_statistics", "async_add_external_statistics", "states.async"):
+        assert bad not in block
+
+
+def test_only_the_chart_sheets_are_filled():
+    assert "this._hist(ids, days, !haOnly)" in JS and "return self._sdFill(out)" in JS
+    assert "type: 'garage/sdlog'" in JS
+    assert "this._need(s, [be, t.audio, t.phone, t.place], 8, true)" in JS     # Parked: HA alone
+    assert "this._hist([v.battery_entity, t.audio, t.phone, t.place], 8)" in JS  # Parked tile: HA alone
