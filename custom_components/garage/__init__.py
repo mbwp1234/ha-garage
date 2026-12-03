@@ -102,6 +102,7 @@ class GarageRuntime:
     points: list[list[Any]] = field(default_factory=list)
     tire_cfg: dict[str, Any] = field(default_factory=dict)   # settings.json "tires"
     sdlog: dict[str, Any] | None = None                      # parsed settings.json "sdlog"
+    sd_cfg: Any = None                                       # raw settings.json "sdlog"
 
     def tire_summary(self) -> dict[str, Any]:
         c = self.tire_cfg or {}
@@ -128,6 +129,7 @@ class GarageRuntime:
         self._known_odometer(settings.get("odometer"), entries)
         self.assumed_mpg = settings.get("mpg") if isinstance(settings.get("mpg"), (int, float)) else None
         self.tire_cfg = settings.get("tires") if isinstance(settings.get("tires"), dict) else {}
+        self.sd_cfg = settings.get("sdlog")
         self.statuses = compute(self.schedule, entries, self.odometer, dt_util.now().date(),
                                 settings.get("profile", {}), settings.get("months", {}))
         self.summary = summary(self.statuses, len(entries))
@@ -404,11 +406,7 @@ def _track_learning(hass: HomeAssistant, entry: ConfigEntry, rt: GarageRuntime) 
     # The dongle's SD-card log, copied onto the share to fill the charts' gaps (sdlog.py).
     # Pulled a few minutes after the engine stops and hourly while parked; never while the
     # engine runs, so it never competes with the dongle's own polling or the tire reads.
-    try:
-        sd_settings = (await hass.async_add_executor_job(store.settings)).get("sdlog")
-    except GarageError:
-        sd_settings = None
-    rt.sdlog = gsdlog.parse_config(sd_settings, cfg.get("poll"))
+    rt.sdlog = gsdlog.parse_config(rt.sd_cfg, cfg.get("poll"))
     if rt.sdlog and rt.battery_entity:
         sd = rt.sdlog
         busy = {"on": False}
