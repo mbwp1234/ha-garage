@@ -97,3 +97,10 @@ def test_only_the_chart_sheets_are_filled():
     assert "type: 'garage/sdlog'" in JS
     assert "this._need(s, [be, t.audio, t.phone, t.place], 8, true)" in JS     # Parked: HA alone
     assert "this._hist([v.battery_entity, t.audio, t.phone, t.place], 8)" in JS  # Parked tile: HA alone
+
+
+def test_the_integration_compiles():
+    # v0.16.0 shipped an `await` inside the sync _track_learning: a SyntaxError only an import
+    # finds, and every vehicle went down with it. Nothing else here imports __init__.py.
+    for f in ROOT.glob("*.py"):
+        compile(f.read_text(), str(f), "exec")

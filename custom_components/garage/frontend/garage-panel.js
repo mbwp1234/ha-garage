@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.16.0';
+var VERSION = '0.16.1';
 var TAG = 'garage-panel-' + VERSION.replace(/\./g, '-');
 if (customElements.get(TAG)) return;
 
