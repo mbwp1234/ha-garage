@@ -104,3 +104,20 @@ def test_units():
     assert round(tires.to_psi(2.07, "bar"), 1) == 30.0
     assert tires.to_psi(30, "psi") == 30
     assert tires.to_f(0, "°C") == 32
+
+
+def test_parked_reading_is_cold_only_when_rested_and_never_a_drive():
+    s = tires.empty()
+    drive(s, T0, {"fl": 30, "fr": 30, "rl": 30, "rr": 30})
+    started = s["drive"]["started"]
+    night = T0 + timedelta(hours=16)                  # next day, parked overnight
+    d2 = night.date().isoformat()
+    tires.on_parked(s, "psi", "fl", 28.0, night, d2, rested=False)
+    assert "fl" not in tires._day(s, d2)["cold"]      # not rested: kept, not called cold
+    tires.on_parked(s, "psi", "fl", 27.5, night + timedelta(hours=6), d2, rested=True)
+    tires.on_parked(s, "psi", "fl", 27.0, night + timedelta(hours=7), d2, rested=True)
+    assert tires._day(s, d2)["cold"]["fl"] == 27.5    # the day's FIRST rested reading
+    assert s["drive"]["started"] == started           # parked readings never start a drive
+    assert s["parked"]["psi"]["fl"] == 27.0 and len(s["reads"]) == 3
+    tires.on_parked(s, "psi", "rr", 0.0, night, d2, rested=True)   # a silent sensor is no reading
+    assert "rr" not in tires._day(s, d2)["cold"]
