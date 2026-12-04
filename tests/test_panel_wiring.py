@@ -188,3 +188,9 @@ def test_home_orb_goes_back_to_skylight_on_a_phone():
 def test_catch_up_rows_do_not_inherit_the_button_height():
     # .cu is both the 44px "Catch up" button and a catch-up sheet row: the row clipped its own text.
     assert "'.cus .cu{height:auto;" in JS
+
+
+def test_menu_button_shows_when_the_sidebar_is_always_hidden():
+    assert "_menuShown() { return !!this._narrow || !!(this._hass && this._hass.dockedSidebar === 'always_hidden'); }" in JS
+    assert "(this._menuShown() ? '<button class=\"iconbtn\" data-act=\"menu\"" in JS
+    assert "if (sbh !== this._sbHidden) { this._sbHidden = sbh; this._render(); return; }" in JS
