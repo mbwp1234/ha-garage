@@ -194,3 +194,9 @@ def test_menu_button_shows_when_the_sidebar_is_always_hidden():
     assert "_menuShown() { return !!this._narrow || !!(this._hass && this._hass.dockedSidebar === 'always_hidden'); }" in JS
     assert "(this._menuShown() ? '<button class=\"iconbtn\" data-act=\"menu\"" in JS
     assert "if (sbh !== this._sbHidden) { this._sbHidden = sbh; this._render(); return; }" in JS
+
+
+def test_menu_opens_the_house_drawer_on_a_desk():
+    """0.19.0: wide, the menu opens the house drawer; HA's sidebar is its last row and its fallback."""
+    assert "/* house-drawer v1 BEGIN" in JS and "/* house-drawer v1 END */" in JS
+    assert "if (!this._narrow && window.PurdyHouseDrawer && window.PurdyHouseDrawer.open({ hass: this._hass, onHA: ha })) return;" in JS
