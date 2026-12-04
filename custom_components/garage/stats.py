@@ -98,8 +98,25 @@ def on_battery_sleep(state: dict[str, Any], volts: float, at: str) -> None:
     that last reading is the alternator (13.8 V), not the battery, and is dropped."""
     if volts is None or not 9.0 <= volts < CHARGING_V:
         return
-    state.setdefault("rest", []).append({"at": at, "v": round(volts, 2)})
-    state["rest"] = state["rest"][-MAX_REST:]
+    rest = state.setdefault("rest", [])
+    sample = {"at": at, "v": round(volts, 2)}
+    # Since v0.17.1 the dongle wakes every hour while parked, so it goes quiet many times per
+    # parked spell. One spell is one sample: each later sleep replaces it with a more settled
+    # reading. A charging reading (on_battery_reading) opens the next spell.
+    if state.get("rest_open") and rest:
+        rest[-1] = sample
+    else:
+        rest.append(sample)
+    state["rest_open"] = True
+    state["rest"] = rest[-MAX_REST:]
+
+
+def on_battery_reading(state: dict[str, Any], volts: float) -> bool:
+    """A live reading. The alternator charging closes the parked spell; True when it did."""
+    if volts >= CHARGING_V and state.get("rest_open"):
+        state["rest_open"] = False
+        return True
+    return False
 
 
 def clean(state: dict[str, Any]) -> dict[str, Any]:

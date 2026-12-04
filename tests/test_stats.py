@@ -125,3 +125,23 @@ def test_economy_lists_each_measured_tank():
     assert [t["at"] for t in e["tanks"]] == ["t1", "t2"]
     assert e["tanks"][0]["miles"] == 300 and e["tanks"][0]["mpg"] == round(300 / (55 / stats.L_PER_GAL), 1)
     assert stats.economy(stats.empty(), TANK)["tanks"] == []
+
+
+def test_one_rest_sample_per_parked_spell():
+    # v0.17.1: the dongle wakes hourly while parked, so it goes quiet many times per spell.
+    s = {}
+    stats.on_battery_sleep(s, 12.62, "t1")
+    stats.on_battery_sleep(s, 12.51, "t2")             # hourly wake: replaces, settles lower
+    stats.on_battery_sleep(s, 12.48, "t3")
+    assert s["rest"] == [{"at": "t3", "v": 12.48}]
+    assert stats.on_battery_reading(s, 12.48) is False  # still parked
+    assert stats.on_battery_reading(s, 14.1) is True    # engine running: spell over
+    assert stats.on_battery_reading(s, 14.1) is False
+    stats.on_battery_sleep(s, 12.70, "t4")
+    assert [r["v"] for r in s["rest"]] == [12.48, 12.70]
+
+
+def test_a_charging_reading_closes_the_spell_in_the_integration():
+    src = (ROOT / "custom_components/garage/__init__.py").read_text()
+    blk = src[src.index("def battery_changed"):src.index("gstats.on_battery_sleep(")]
+    assert "gstats.on_battery_reading(rt.stats, v)" in blk
