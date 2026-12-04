@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.17.1';
+var VERSION = '0.18.0';
 var TAG = 'garage-panel-' + VERSION.replace(/\./g, '-');
 if (customElements.get(TAG)) return;
 
@@ -546,6 +546,8 @@ class GaragePanel extends HTMLElement {
     var dark = !!(h.themes && h.themes.darkMode);
     if (dark !== this.hasAttribute('dark')) { this.toggleAttribute('dark', dark); if (!first) this._loadImage(); }
     if (first) { this._mount(); this._load(); return; }
+    var sbh = h.dockedSidebar === 'always_hidden';
+    if (sbh !== this._sbHidden) { this._sbHidden = sbh; this._render(); return; }
     var v = this._data && this._data.vehicle;
     if (!v) return;
     var src = h.states[v.odometer_entity];
@@ -560,6 +562,10 @@ class GaragePanel extends HTMLElement {
   }
   get hass() { return this._hass; }
   set narrow(n) { this._narrow = n; if (this._root) this._render(); }
+  /* HA's "Always hide the sidebar" leaves narrow false at desktop width while
+     the sidebar is a drawer, and the menu button is then the only way to it.
+     The Home orb stays a phone thing: on a desk the drawer is the way home. */
+  _menuShown() { return !!this._narrow || !!(this._hass && this._hass.dockedSidebar === 'always_hidden'); }
   set panel(p) { this._panel = p; }
 
   connectedCallback() {
@@ -742,7 +748,7 @@ class GaragePanel extends HTMLElement {
   _render() {
     if (!this._root) return;
     var d = this._data;
-    var head = '<div class="top">' + (this._narrow ? '<button class="iconbtn" data-act="menu" aria-label="Menu">' + I.menu + '</button><button class="iconbtn homeorb" data-act="home" aria-label="Home"><span class="orb" aria-hidden="true"></span></button>' : '') + this._tabs(d) + '</div>';
+    var head = '<div class="top">' + (this._menuShown() ? '<button class="iconbtn" data-act="menu" aria-label="Menu">' + I.menu + '</button>' : '') + (this._narrow ? '<button class="iconbtn homeorb" data-act="home" aria-label="Home"><span class="orb" aria-hidden="true"></span></button>' : '') + this._tabs(d) + '</div>';
     if (!d) {
       this._root.innerHTML = head + (this._err ? '<div class="banner">' + esc(this._err) + '</div>' : '');
       return;
