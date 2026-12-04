@@ -331,10 +331,15 @@ def _track_learning(hass: HomeAssistant, entry: ConfigEntry, rt: GarageRuntime) 
         feed_tire(kind, pos, v, (new.attributes or {}).get("unit_of_measurement"))
 
     @callback
-    def feed_tire(kind: str, pos: str, v: float, unit: str | None) -> None:
+    def feed_tire(kind: str, pos: str, v: float, unit: str | None, parked: bool | None = None) -> None:
+        """parked None: a running reading. True/False: an engine-off reading, rested or not."""
         v = gtires.to_psi(v, unit) if kind == "psi" else gtires.to_f(v, unit)
         now = dt_util.now()
         tstate = rt.stats.setdefault("tires", gtires.empty())
+        if parked is not None:
+            gtires.on_parked(tstate, kind, pos, v, now, now.date().isoformat(), parked)
+            async_dispatcher_send(hass, SIGNAL_UPDATED.format(rt.entry_id))
+            return
         before = (tstate.get("drive") or {}).get("started")
         gtires.on_reading(tstate, kind, pos, v, now, now.date().isoformat())
         if (tstate.get("drive") or {}).get("started") != before:
@@ -344,12 +349,47 @@ def _track_learning(hass: HomeAssistant, entry: ConfigEntry, rt: GarageRuntime) 
     if by_entity:
         entry.async_on_unload(async_track_state_change_event(hass, list(by_entity), tire_changed))
 
-    # Tires asked for directly ("poll"), for a dongle whose own loop cannot read them.
-    # Only while the engine runs: once at start, then at most every `every_h` hours.
+    # Tires asked for directly ("poll"), for a dongle whose own loop cannot read them:
+    # once at engine start, at most every `every_h` hours while it runs, and while the dongle
+    # is awake with the engine off at most every `parked_every_h` hours (the module answers).
     poll = gtirepoll.parse_config(cfg.get("poll"))
     if poll and rt.battery_entity:
         # have: tires with a pressure since the engine started; tries: start reads asked so far.
-        last: dict[str, Any] = {"at": None, "busy": False, "have": set(), "tries": 0}
+        last: dict[str, Any] = {"at": None, "busy": False, "have": set(), "tries": 0,
+                                "pk_ok": None, "pk_try": None, "off_at": None}
+        # When the engine last stopped. After a restart with the dongle asleep, the moment it
+        # went quiet is a safe lower bound; with it awake and parked we do not know, so the
+        # first engine-off reading is not called cold until a later wake.
+        _b = hass.states.get(rt.battery_entity)
+        if _b is not None and _b.state in ("unavailable", "unknown"):
+            last["off_at"] = _b.last_changed
+
+        async def ask_parked() -> None:
+            if last["busy"]:
+                return
+            now = dt_util.utcnow()
+            last["pk_try"] = now
+            rested = last["off_at"] is not None and now - last["off_at"] >= gtires.COLD_REST
+            last["busy"] = True
+            have: set[str] = set()
+            try:
+                session = async_get_clientsession(hass)
+                for req in poll["requests"]:
+                    try:
+                        vals = await gtirepoll.fetch(session, poll, req)
+                    except Exception as err:   # asleep again, or away from home: next wake
+                        _LOGGER.debug("Parked tire poll %s failed: %s", req["cmd"], err)
+                        continue
+                    for pos, v in vals.items():
+                        feed_tire(req["kind"], pos, v, req.get("unit"), parked=rested)
+                        if req["kind"] == "psi":
+                            have.add(pos)
+            finally:
+                last["busy"] = False
+            if not gtirepoll.missing(poll, have):
+                last["pk_ok"] = now
+                hass.async_create_task(save(force=True))
+            _LOGGER.debug("Parked tire poll: %s of 4, rested=%s", len(have), rested)
 
         async def ask_tires() -> None:
             if last["busy"]:
@@ -384,6 +424,18 @@ def _track_learning(hass: HomeAssistant, entry: ConfigEntry, rt: GarageRuntime) 
         @callback
         def engine_watch(event) -> None:
             old_v, new_v = _num(event.data.get("old_state")), _num(event.data.get("new_state"))
+            now = dt_util.utcnow()
+            if new_v is not None and new_v >= gtirepoll.RUNNING_V:
+                last["off_at"] = None
+            elif new_v is not None and last["off_at"] is None:
+                # Engine off. Seen falling from running: now. Waking from sleep: it stopped at
+                # least as long ago as the dongle has been silent, so the silence start counts.
+                old = event.data.get("old_state")
+                last["off_at"] = now if old_v is not None and old_v >= gtirepoll.RUNNING_V else (
+                    old.last_changed if old is not None else now)
+            if (new_v is not None and new_v < gtirepoll.RUNNING_V
+                    and gtirepoll.parked_due(last["pk_ok"], last["pk_try"], now, poll["parked_every_h"])):
+                hass.async_create_task(ask_parked())
             if gtirepoll.started(old_v, new_v):
                 last["have"], last["tries"] = set(), 0
                 # Give the module a moment to hear from all four sensors.

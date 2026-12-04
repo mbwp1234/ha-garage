@@ -79,3 +79,14 @@ def test_retry_runs_on_the_event_loop_and_only_while_running():
     assert "RUNNING_V" in src[i:i + 300]
     assert "async_call_later(hass, poll[\"retry_s\"], retry_later)" in src
     assert 'last["have"], last["tries"] = set(), 0' in src
+
+
+def test_parked_due_spacing_and_interval():
+    now = datetime(2026, 12, 4, 22, 0)
+    assert tp.parked_due(None, None, now, 6)
+    assert not tp.parked_due(None, now - timedelta(minutes=2), now, 6)     # just tried: wait
+    assert tp.parked_due(None, now - timedelta(minutes=6), now, 6)
+    assert not tp.parked_due(now - timedelta(hours=5), None, now, 6)
+    assert tp.parked_due(now - timedelta(hours=6), None, now, 6)
+    cfg = tp.parse_config({"url": "http://x", "requests": [REQ]})
+    assert cfg["parked_every_h"] == 6
