@@ -288,6 +288,8 @@ def _track_learning(hass: HomeAssistant, entry: ConfigEntry, rt: GarageRuntime) 
         v = _num(event.data.get("new_state"))
         if v is not None:
             rt.batt_last = v
+            if gstats.on_battery_reading(rt.stats, v):
+                hass.async_create_task(save(force=True))
             return
         if rt.batt_last is not None and _num(event.data.get("old_state")) is not None:
             gstats.on_battery_sleep(rt.stats, rt.batt_last, dt_util.utcnow().isoformat(timespec="seconds"))
