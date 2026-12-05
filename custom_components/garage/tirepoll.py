@@ -5,14 +5,18 @@ loop fails every request to a Toyota TPMS module, while the same request through
 `/api/autopid/test` endpoint succeeds every time. So the integration asks for them itself,
 and only at moments worth a reading: once when the engine starts (after a rest, that is the
 cold reading a placard is written for) and at most every `every_h` hours while it runs.
-The TPMS module also answers with the engine OFF (2026-12-04), so while the dongle is awake
-anyway (its hourly wake, or just after a drive) it is asked at most every `parked_every_h`
-hours: that is a cold reading at least twice a day whenever the dongle is home.
+It never asks while the engine is off: the truck's diagnostic bus is asleep then and nothing
+on it answers (tested 2026-12-04: CAN ERROR on a parked wake), so engine-off reads are impossible.
+
+Home Assistant has to reach the dongle to ask, which it can on the home network only. Away
+from home the dongle sits behind a phone hotspot, where nothing can reach it, unless both
+are on the same VPN: `vpn_url` is the dongle's VPN address, tried when `url` does not answer
+(and first, once it is the one that worked last).
 
 settings.json "tires" -> "poll":
 
-    {"url": "http://<dongle>", "password": "<admin password or empty>",
-     "every_h": 12, "parked_every_h": 6, "delay_s": 60, "retry_s": 60, "retries": 10,
+    {"url": "http://<dongle>", "vpn_url": "http://<dongle-vpn-address>", "password": "<admin password or empty>",
+     "every_h": 12, "delay_s": 60, "retry_s": 60, "retries": 10,
      "requests": [{"kind": "psi", "unit": "kPa", "cmd": "...", "init": "...",
                    "expr": {"fl": "...", "fr": "...", "rl": "...", "rr": "..."}}, ...]}
 
@@ -46,15 +50,24 @@ def parse_config(cfg: Any) -> dict[str, Any] | None:
         return None
     try:
         every = float(cfg.get("every_h", 12))
-        parked = float(cfg.get("parked_every_h", 6))
         delay = float(cfg.get("delay_s", 60))
         retry = float(cfg.get("retry_s", 60))
         retries = int(cfg.get("retries", 10))
     except (TypeError, ValueError):
         return None
-    return {"url": cfg["url"].strip().rstrip("/"), "password": cfg.get("password") or "",
-            "every_h": max(1.0, every), "parked_every_h": max(1.0, parked), "delay_s": max(0.0, delay),
+    urls = [cfg["url"].strip().rstrip("/")]
+    vpn = cfg.get("vpn_url")
+    if isinstance(vpn, str) and vpn.strip() and vpn.strip().rstrip("/") not in urls:
+        urls.append(vpn.strip().rstrip("/"))
+    return {"url": urls[0], "urls": urls, "password": cfg.get("password") or "",
+            "every_h": max(1.0, every), "delay_s": max(0.0, delay),
             "retry_s": max(10.0, retry), "retries": max(0, retries), "requests": reqs}
+
+
+def order(urls: list[str], good: str | None) -> list[str]:
+    """The addresses to try, the one that answered last time first (the truck stays on one
+    network for a drive, so a known-dead address is not waited on for every request)."""
+    return ([good] if good in urls else []) + [u for u in urls if u != good]
 
 
 def missing(cfg: dict[str, Any], have: set[str]) -> set[str]:
@@ -71,17 +84,6 @@ def missing(cfg: dict[str, Any], have: set[str]) -> set[str]:
 def started(old_v: float | None, new_v: float | None) -> bool:
     """The engine has just started: the voltage crossed into the running band."""
     return new_v is not None and new_v >= RUNNING_V and (old_v is None or old_v < RUNNING_V)
-
-
-PARKED_SPACING = timedelta(minutes=5)   # an engine-off ask that came back short waits this long
-
-
-def parked_due(last_ok: datetime | None, last_try: datetime | None, now: datetime, every_h: float) -> bool:
-    """Ask a parked vehicle again? Only when the last full reading is `every_h` old, and never
-    sooner than PARKED_SPACING after any attempt (an unanswered ask must not repeat every push)."""
-    if last_try is not None and now - last_try < PARKED_SPACING:
-        return False
-    return last_ok is None or now - last_ok >= timedelta(hours=every_h)
 
 
 def due(last: datetime | None, now: datetime, every_h: float) -> bool:
@@ -108,7 +110,8 @@ def readings(req: dict[str, Any], body: Any) -> dict[str, float]:
     return out
 
 
-async def fetch(session, cfg: dict[str, Any], req: dict[str, Any], timeout_s: float = 15) -> dict[str, float]:
+async def fetch(session, cfg: dict[str, Any], req: dict[str, Any], url: str | None = None,
+                timeout_s: float = 15) -> dict[str, float]:
     import aiohttp
 
     headers = {"Content-Type": "application/json"}
@@ -116,8 +119,9 @@ async def fetch(session, cfg: dict[str, Any], req: dict[str, Any], timeout_s: fl
         tok = base64.b64encode(("garage:" + cfg["password"]).encode()).decode()
         headers["Authorization"] = "Basic " + tok
     payload = {"cmd": req["cmd"], "init": req["init"], "expressions": list(req["expr"].values())}
-    async with session.post(cfg["url"] + "/api/autopid/test", json=payload, headers=headers,
-                            timeout=aiohttp.ClientTimeout(total=timeout_s)) as resp:
+    # A short connect timeout: an address on the wrong network never answers at all.
+    async with session.post((url or cfg["url"]) + "/api/autopid/test", json=payload, headers=headers,
+                            timeout=aiohttp.ClientTimeout(total=timeout_s, connect=5)) as resp:
         if resp.status != 200:
             return {}
         return readings(req, await resp.json(content_type=None))

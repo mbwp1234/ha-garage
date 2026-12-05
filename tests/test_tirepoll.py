@@ -81,12 +81,12 @@ def test_retry_runs_on_the_event_loop_and_only_while_running():
     assert 'last["have"], last["tries"] = set(), 0' in src
 
 
-def test_parked_due_spacing_and_interval():
-    now = datetime(2026, 12, 4, 22, 0)
-    assert tp.parked_due(None, None, now, 6)
-    assert not tp.parked_due(None, now - timedelta(minutes=2), now, 6)     # just tried: wait
-    assert tp.parked_due(None, now - timedelta(minutes=6), now, 6)
-    assert not tp.parked_due(now - timedelta(hours=5), None, now, 6)
-    assert tp.parked_due(now - timedelta(hours=6), None, now, 6)
-    cfg = tp.parse_config({"url": "http://x", "requests": [REQ]})
-    assert cfg["parked_every_h"] == 6
+def test_vpn_url_is_a_second_address_and_the_last_good_one_goes_first():
+    c = tp.parse_config({"url": "http://lan/", "vpn_url": "http://vpn/", "requests": [REQ]})
+    assert c["urls"] == ["http://lan", "http://vpn"] and c["url"] == "http://lan"
+    assert tp.parse_config({"url": "http://lan", "requests": [REQ]})["urls"] == ["http://lan"]
+    assert tp.parse_config({"url": "http://lan", "vpn_url": "http://lan/", "requests": [REQ]})["urls"] == ["http://lan"]
+    assert tp.parse_config({"url": "http://lan", "vpn_url": "", "requests": [REQ]})["urls"] == ["http://lan"]
+    assert tp.order(c["urls"], None) == ["http://lan", "http://vpn"]
+    assert tp.order(c["urls"], "http://vpn") == ["http://vpn", "http://lan"]
+    assert tp.order(c["urls"], "http://gone") == ["http://lan", "http://vpn"]
