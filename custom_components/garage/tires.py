@@ -7,8 +7,6 @@ Plain Python, no Home Assistant imports. The state lives in `stats.json` under "
     days     one record per local day: `cold` (the first reading after a 3 h rest, the number a
              placard is written for), `warm` (the last reading that day), `temp`
     repairs  {pos, d}: a repaired tire's leak history starts again from that day
-    parked   the newest reading taken with the engine off: {at, psi, temp}
-    reads    every engine-off reading, newest last (capped): {at, pos, kind, v}
 
 A tire is only compared with the other three: a cold morning drops all four together, and
 that is weather, not a leak. Nothing here is ever a zero standing in for a missing reading.
@@ -96,36 +94,6 @@ def on_reading(state: dict[str, Any], kind: str, pos: str, value: float, at: dat
             rec["cold"][pos] = v
     drive["warm"][pos] = v
     rec["warm"][pos] = v
-
-
-def on_parked(state: dict[str, Any], kind: str, pos: str, value: float, at: datetime, local_day: str,
-              rested: bool) -> None:
-    """Feed one reading taken with the engine OFF (a parked dongle's wake). It never starts or
-    extends a drive. `rested`: the engine has been off COLD_REST or longer (the caller knows,
-    from the dongle's voltage), which makes it the day's cold reading if the day has none yet.
-    Either way it is kept in `parked` and `reads`."""
-    if pos not in POS or value is None:
-        return
-    if kind == "psi" and not 1.0 <= value <= 90.0:
-        return
-    v = round(value, 1)
-    pk = state.get("parked") or {}
-    prev = _dt(pk.get("at"))
-    if prev is None or at - prev > NEW_DRIVE:        # a new wake: start a fresh set
-        pk = {}
-    pk = {"at": at.isoformat(timespec="seconds"), "rested": rested,
-          "psi": dict(pk.get("psi") or {}), "temp": dict(pk.get("temp") or {})}
-    pk["psi" if kind == "psi" else "temp"][pos] = v
-    state["parked"] = pk
-    reads = state.setdefault("reads", [])
-    reads.append({"at": pk["at"], "pos": pos, "kind": kind, "v": v, "rested": rested})
-    del reads[:-400]
-    rec = _day(state, local_day)
-    if kind == "temp":
-        rec["temp"].setdefault(pos, v)
-        return
-    if rested and pos not in rec["cold"]:
-        rec["cold"][pos] = v
 
 
 def mark_repaired(state: dict[str, Any], pos: str, local_day: str) -> None:
