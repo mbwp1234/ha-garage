@@ -96,9 +96,10 @@ def test_tires_are_drawn_opened_and_repaired_end_to_end():
     assert '"garage/tire_repaired"' in INIT and "register_command(hass, ws_tire_repaired)" in INIT
     assert '"tires": rt.tire_summary()' in INIT
     # phone order: the tires card sits right under the picture
-    assert ".hero{order:1}.tires{order:2}" in JS
+    # v0.21.0: the overdue list sits between the hero and the tires
+    assert ".hero{order:1}.list.lead{order:2}.tires{order:3}" in JS
     # live stats before the service map: read every visit, the map maybe monthly
-    assert "#tiles{order:3}.roadcard{order:4}" in JS
+    assert "#tiles{order:4}.roadcard{order:5}" in JS
     assert "this._tiresCard(v) + this._tiles() + this._road(v)" in JS
 
 
@@ -200,3 +201,12 @@ def test_menu_opens_the_house_drawer_on_a_desk():
     """0.19.0: wide, the menu opens the house drawer; HA's sidebar is its last row and its fallback."""
     assert "/* house-drawer v1 BEGIN" in JS and "/* house-drawer v1 END */" in JS
     assert "if (!this._narrow && window.PurdyHouseDrawer && window.PurdyHouseDrawer.open({ hass: this._hass, onHA: ha })) return;" in JS
+
+
+def test_unread_tiles_fold_into_one_chip_row():
+    """v0.21.0: a tile with no reading is hidden and named in #deadtiles."""
+    assert 'data-miss="\' + esc(label) + \'"' in JS
+    assert "el.hidden = !!m;" in JS
+    assert '<div class="deadrow" id="deadtiles" hidden></div>' in JS
+    assert "row.hidden = !dead.length;" in JS
+    assert "(lead ? ' lead' : '')" in JS

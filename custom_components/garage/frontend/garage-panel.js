@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.19.0';
+var VERSION = '0.21.0';
 var TAG = 'garage-panel-' + VERSION.replace(/\./g, '-');
 if (customElements.get(TAG)) return;
 
@@ -31,7 +31,7 @@ var CSS = [
 '.app{max-width:560px;margin:0 auto;padding:0 16px calc(48px + env(safe-area-inset-bottom,0px))}',
 '.cols{display:flex;flex-direction:column;gap:16px}',
 '.col{display:contents}',
-'.hero{order:1}.tires{order:2}#tiles{order:3}.roadcard{order:4}.list{order:5}.logcard{order:6}',
+'.hero{order:1}.list.lead{order:2}.tires{order:3}#tiles{order:4}.roadcard{order:5}.list{order:6}.logcard{order:7}',
 '@media (min-width:1060px){.vtabs{flex:0 1 auto}.vtab{flex:0 0 auto;min-width:150px;padding:0 22px}.app{max-width:1160px}.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}.col{display:flex;flex-direction:column;gap:16px;min-width:0}#tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}',
 '.top{display:flex;align-items:center;gap:6px;height:58px}',
 '.iconbtn{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;color:var(--ink2)}',
@@ -149,6 +149,9 @@ var CSS = [
 '.goodrow svg{flex:none;color:var(--ink3);transition:transform .2s}.goodrow[aria-expanded="true"] svg{transform:rotate(180deg)}',
 /* tiles */
 '.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}',
+'.deadrow{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:12px 14px;border-radius:20px;background:var(--card);border:1px solid var(--edge)}',
+'.deadrow[hidden]{display:none}',
+'.deadrow .dc{height:30px;padding:0 12px;border-radius:15px;font-size:12.5px;font-weight:600;color:var(--ink2);background:repeating-linear-gradient(135deg,var(--hatch) 0 2px,transparent 2px 6px);border:1.5px dashed var(--ink3)}',
 '.tile{display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:24px;min-height:150px}',
 '.tile .num{font-size:30px;font-weight:300;letter-spacing:-.035em;line-height:1}',
 '.tile .num small{font-size:.5em;font-weight:500;color:var(--ink2);margin-left:2px;letter-spacing:0}',
@@ -1090,7 +1093,9 @@ class GaragePanel extends HTMLElement {
     var items = this._items();
     var self = this;
     var fresh0 = this._fresh0();
-    var html = '<section class="card list" style="padding-top:8px;padding-bottom:12px" aria-label="Service items">';
+    /* What is overdue goes straight under the hero's "N overdue" it explains (2026-12-05). */
+    var lead = items.some(function (i) { return i.status === 'over'; });
+    var html = '<section class="card list' + (lead ? ' lead' : '') + '" style="padding-top:8px;padding-bottom:12px" aria-label="Service items">';
     GROUPS.forEach(function (g) {
       var its = items.filter(function (i) { return i.status === g[0]; });
       if (!its.length) return;
@@ -1299,20 +1304,32 @@ class GaragePanel extends HTMLElement {
   _tiles() {
     var s = (this._data.settings && this._data.settings.tiles) || [];
     if (!s.length) return '';
-    return '<div class="grid2" id="tiles">' + s.map(function (t, i) { return '<div class="card tile" data-tile="' + i + '"></div>'; }).join('') + '</div>';
+    return '<div class="grid2" id="tiles">' + s.map(function (t, i) { return '<div class="card tile" data-tile="' + i + '"></div>'; }).join('') +
+      '<div class="deadrow" id="deadtiles" hidden></div></div>';
   }
 
   _paintTiles() {
     if (!this._data || !this._data.vehicle) return;
     var s = (this._data.settings && this._data.settings.tiles) || [];
-    var self = this;
+    var self = this, dead = [];
     s.forEach(function (t, i) {
       var el = self.shadowRoot.querySelector('[data-tile="' + i + '"]');
       if (!el) return;
       var html = self._tile(t);
       if (TT[t.kind]) html += '<button class="tilebtn" data-act="tile" data-i="' + i + '" aria-label="' + esc(TT[t.kind][0]) + ' details">' + I.chev + '</button>';
+      /* A tile with no reading is a name, not a card (2026-12-05): six "—" cards
+         become one row of hatched chips after the live ones. */
+      var m = /data-miss="([^"]*)"/.exec(html);
+      el.hidden = !!m;
+      if (m) dead.push('<button class="dc"' + (TT[t.kind] ? ' data-act="tile" data-i="' + i + '"' : ' disabled') + '>' + m[1] + '</button>');
       if (el._sig !== html) { el._sig = html; el.innerHTML = html; }
     });
+    var row = this.shadowRoot.getElementById('deadtiles');
+    if (row) {
+      var dh = dead.join('');
+      row.hidden = !dead.length;
+      if (row._sig !== dh) { row._sig = dh; row.innerHTML = dh; }
+    }
   }
 
   _tl(icon, label, r) {
@@ -1321,7 +1338,7 @@ class GaragePanel extends HTMLElement {
 
   _tile(t) {
     var v = this._data.vehicle;
-    var miss = function (icon, label, cap) { return '<div class="tl">' + icon + esc(label) + '</div><div class="num">—</div><div class="gfx"><div class="hatchbox"></div>' +
+    var miss = function (icon, label, cap) { return '<div class="tl" data-miss="' + esc(label) + '">' + icon + esc(label) + '</div><div class="num">—</div><div class="gfx"><div class="hatchbox"></div>' +
       (cap ? '<div class="mini" style="margin-top:6px">' + esc(cap) + '</div>' : '') + '</div>'; };
     var hs = this._hass.states;
     if (t.kind === 'fuel') {
