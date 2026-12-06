@@ -62,6 +62,7 @@ from . import stats as gstats
 from . import tires as gtires
 from . import tirepoll as gtirepoll
 from . import sdlog as gsdlog
+from . import days as gdays
 from . import dongle as gdongle
 from .store import RECEIPT_TYPES, GarageError, GarageStore, NotFound, StoreConfig
 
@@ -488,6 +489,7 @@ async def _async_register_globals(hass: HomeAssistant) -> None:
         websocket_api.async_register_command(hass, ws_odometer)
         websocket_api.async_register_command(hass, ws_tire_repaired)
         websocket_api.async_register_command(hass, ws_sdlog)
+        websocket_api.async_register_command(hass, ws_days)
         hass.http.register_view(GarageImageView())
         hass.http.register_view(GarageRecordView())
         hass.http.register_view(GarageReceiptView())
@@ -1102,3 +1104,28 @@ async def ws_sdlog(hass, connection, msg):
         if pts:
             out[ent] = gsdlog.thin(pts)
     connection.send_result(msg["id"], {"points": out})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "garage/days", vol.Optional("entry_id"): str,
+                                  vol.Optional("days", default=14): vol.All(vol.Coerce(int), vol.Range(min=1, max=120))})
+@websocket_api.async_response
+async def ws_days(hass, connection, msg):
+    """Each of the last N local days the SD card has a file for (days.py), oldest first, with
+    that day's cold and warm tire reads. A day the card has no file for is absent: the panel
+    says it does not know, never that the truck sat still."""
+    try:
+        rt = _rt(hass, msg.get("entry_id"))
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "not_found", str(err))
+        return
+    if not rt.sdlog:
+        connection.send_result(msg["id"], {"days": [], "today": dt_util.now().date().isoformat()})
+        return
+    today = dt_util.now().date().isoformat()
+    out = await hass.async_add_executor_job(gdays.recent, rt.store.root, today, msg["days"])
+    tires = {r.get("d"): r for r in (rt.stats.get("tires") or {}).get("days", []) if isinstance(r, dict)}
+    for d in out:
+        t = tires.get(d["d"])
+        if t:
+            d["tires"] = {"cold": t.get("cold") or {}, "warm": t.get("warm") or {}}
+    connection.send_result(msg["id"], {"days": out, "today": today})

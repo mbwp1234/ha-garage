@@ -177,7 +177,7 @@ def test_receipts_are_wired_end_to_end():
 
 
 def test_receipt_close_returns_to_its_entry():
-    assert "this._sheet.kind === 'receipt' && this._sheet.back) { this._open(this._sheet.back)" in JS
+    assert "(this._sheet.kind === 'receipt' || this._sheet.kind === 'day') && this._sheet.back) { this._open(this._sheet.back)" in JS
 
 
 def test_home_orb_goes_back_to_skylight_on_a_phone():
