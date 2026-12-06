@@ -145,3 +145,36 @@ def test_a_charging_reading_closes_the_spell_in_the_integration():
     src = (ROOT / "custom_components/garage/__init__.py").read_text()
     blk = src[src.index("def battery_changed"):src.index("gstats.on_battery_sleep(")]
     assert "gstats.on_battery_reading(rt.stats, v)" in blk
+
+
+def test_a_wake_zero_and_a_second_stop_do_not_fake_or_swallow_a_fill_up():
+    # 2026-12-05: 8.5 L parked, 0.0 at an hourly wake, 10 L at engine start (19:04),
+    # then the pump (19:14) to ~72.6 L. v0.21.0 logged 0 -> 41.2 L at 19:04 instead.
+    s = stats.empty()
+    def at(m): return (T0 + timedelta(minutes=m)).isoformat()
+    stats.on_fuel(s, 8.5, 100.0, at(0), TANK)
+    evs = [stats.on_fuel(s, v, 100.0, at(m), TANK) for m, v in
+           [(92, 0.0), (97, 10.0), (97.5, 9.5), (107, 73.0), (107.25, 72.5), (107.5, 72.8), (108, 72.5)]]
+    got = [e for e in evs if e]
+    assert len(got) == 1 and got[0]["before"] == 9.8 and 72 < got[0]["after"] < 73
+    assert got[0]["at"] == at(107)
+
+
+def test_a_wake_zero_is_not_a_level():
+    s = stats.empty()
+    def at(m): return (T0 + timedelta(minutes=m)).isoformat()
+    stats.on_fuel(s, 8.5, 100.0, at(0), TANK)
+    assert stats.on_fuel(s, 0.0, 100.0, at(60), TANK) is None
+    evs = [stats.on_fuel(s, v, 100.0, at(m), TANK) for m, v in [(65, 10.0), (65.5, 9.5), (66, 9.7), (66.5, 9.6)]]
+    assert not any(evs) and s["fuel_last"]["litres"] > 9
+
+
+def test_a_second_stop_is_judged_on_its_own():
+    s = stats.empty()
+    def at(m): return (T0 + timedelta(minutes=m)).isoformat()
+    stats.on_fuel(s, 10.0, 100.0, at(0), TANK)
+    stats.on_fuel(s, 19.0, 100.0, at(10), TANK)          # a restart reading high: pending
+    stats.on_fuel(s, 10.5, 100.0, at(10.5), TANK)
+    evs = [stats.on_fuel(s, v, 100.0, at(m), TANK) for m, v in [(20, 73.0), (20.5, 72.5), (21, 72.8), (21.5, 72.5)]]
+    got = [e for e in evs if e]
+    assert len(got) == 1 and got[0]["at"] == at(20) and got[0]["after"] > 72

@@ -57,8 +57,12 @@ def on_fuel(state: dict[str, Any], litres: float, odometer: float | None, at: st
          and nobody refuels a moving truck;
       2. hold: the median of the first CONFIRM readings after the stop is still a rise of at
          least the threshold over the level before it.
-    The level itself is the median of the last RECENT readings since the engine started."""
-    if litres is None or litres < 0:
+    The level itself is the median of the last RECENT readings since the engine started.
+
+    A reading of exactly 0 is the dongle waking before the ECU answers (2026-12-05 18:59:
+    0.0 between 8.5 L and 10 L), not an empty tank - a truck on 0 L does not run - and it is
+    dropped. Taken as a level, it made the next ordinary reading look like a fill-up from 0."""
+    if litres is None or litres <= 0:
         return None
     last = state.get("fuel_last")
     recent = list(state.get("fuel_recent") or [])
@@ -66,6 +70,11 @@ def on_fuel(state: dict[str, Any], litres: float, odometer: float | None, at: st
     now, prev = _ts(at), _ts(last["at"]) if last else None
     stopped = now is not None and prev is not None and now - prev >= STOP_S
     event = None
+    if pend and stopped:
+        # Stopped again before the rise was confirmed (2026-12-05: a stop at 19:04, the pump at
+        # 19:14). The first stop's rise did not hold long enough to judge; this stop is judged
+        # on its own below, or the real fill-up is swallowed into the first one's readings.
+        pend = None
     if pend:
         pend["after"].append(litres)
         if len(pend["after"]) >= CONFIRM:
