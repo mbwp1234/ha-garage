@@ -58,6 +58,12 @@ def fixture(folder: Path, odometer: float | None, schedule_id: str, states: dict
         "refuels": stats.get("refuels", [])[-12:], "rest": stats.get("rest", [])[-40:], "battery_entity": battery,
     }
     vehicle["tires"] = _tires_fixture(stats, settings, TIRES_DEMO)
+    # The card's day summaries, as garage/days answers (read from the folder's sdlog copy).
+    vehicle["_days"] = _load("days").recent(folder, today.isoformat(), 90) if (folder / "sdlog").is_dir() else []
+    _td = {r.get("d"): r for r in (stats.get("tires") or {}).get("days", [])}
+    for _d in vehicle["_days"]:
+        if _d["d"] in _td:
+            _d["tires"] = {"cold": _td[_d["d"]].get("cold") or {}, "warm": _td[_d["d"]].get("warm") or {}}
     me = {"entry_id": "dev", "name": vehicle["name"], "summary": vehicle["summary"]}
     vs = [me] + [{"entry_id": f"other{i}", "name": o[0], "summary": {"over": o[1], "soon": o[2], "nolog": o[3]}}
                  for i, o in enumerate(others or [])]
@@ -106,7 +112,7 @@ var FIX = __FIX__;
 function st(v, unit, age){ var t = new Date(Date.now() - (age || 0) * 1000).toISOString(); return {state: v == null ? 'unavailable' : String(v), attributes: {unit_of_measurement: unit}, last_updated: t, last_reported: t}; }
 var states = {}; Object.keys(FIX.states).forEach(function(k){ var x = FIX.states[k]; states[k] = st(x[0], x[1], x[2]); });
 var hass = { states: states, themes: {darkMode: __DARK__},
-  callWS: async function(m){ if (m.type === 'garage/get') return FIX; return {result: {id: 'x'}, vehicle: FIX.vehicle}; },
+  callWS: async function(m){ if (m.type === 'garage/get') return FIX; if (m.type === 'garage/days') return {days: FIX.vehicle._days || []}; return {result: {id: 'x'}, vehicle: FIX.vehicle}; },
   callApi: async function(method, path){ if (__LIVE__ && path.indexOf('history/period/') === 0) { var r = await fetch('/api/' + path); return r.json(); } return []; },
   fetchWithAuth: function(u){ return fetch(u.indexOf('night=1') >= 0 ? '/truck-night.png' : '/truck.png'); } };
 var tag = [...document.querySelectorAll('script')].length && Object.keys(window).length;
@@ -140,6 +146,7 @@ def main() -> None:
     ap.add_argument("--schedule", default="toyota_tacoma_3g")
     ap.add_argument("--tiles", help="JSON {entity_id: [value, unit, age_seconds?]} for the stat tiles")
     ap.add_argument("--item", type=int, default=1, help="which item's sheet to shoot")
+    ap.add_argument("--days", type=int, default=3, help="shoot the day sheet for this many of the card's latest driving days")
     ap.add_argument("--tires", default="file", choices=["file", "ok", "leak", "none"], help="tire fixture")
     ap.add_argument("--battery", help="the dongle supply-voltage entity (battery_entity option)")
     ap.add_argument("--live-history", action="store_true",
@@ -257,6 +264,13 @@ def main() -> None:
                 pg.evaluate("() => el._close()")
                 pg.wait_for_timeout(350)
             pg.evaluate("() => el.removeAttribute('dark')")
+        # Each day the card has, newest first (the parked tile's rows open these).
+        for d in [x["d"] for x in fix["vehicle"].get("_days", []) if x.get("mi")][-a.days:]:
+            pg.evaluate("d => el._open({ kind: 'day', d: d })", d)
+            pg.wait_for_timeout(500)
+            pg.screenshot(path=str(OUT / f"day-{d}.png"))
+            pg.evaluate("() => el._close()")
+            pg.wait_for_timeout(350)
         shots.append(("sheets", errs, None))
         b.close()
     for name, errs, sw in shots:

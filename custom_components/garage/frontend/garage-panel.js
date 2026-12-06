@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.21.1';
+var VERSION = '0.22.0';
 var TAG = 'garage-panel-' + VERSION.replace(/\./g, '-');
 if (customElements.get(TAG)) return;
 
@@ -287,6 +287,11 @@ var CSS = [
 '.tilebtn{position:absolute;inset:0;border-radius:inherit;z-index:1}',
 '.tilebtn:focus-visible{outline:2px solid var(--cav);outline-offset:2px}',
 '.tilebtn svg{position:absolute;top:18px;right:12px;color:var(--ink3)}',
+'.pkdays{display:grid;gap:4px}.pkdays+.tleg{flex-wrap:wrap;row-gap:6px;margin-top:10px}',
+'.pkday{display:grid;grid-template-columns:44px 1fr 64px;align-items:center;gap:8px;width:100%;min-height:36px;padding:0 4px;border-radius:10px;text-align:left}',
+'.pkday:hover{background:var(--card2)}.pkday[aria-disabled="true"]{cursor:default}.pkday svg{display:block;width:100%;height:14px}',
+'.pkday .l{font-size:12px;font-weight:600;color:var(--ink3)}.pkday .m{text-align:right;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}.pkday .m small{font-size:11px;font-weight:500;color:var(--ink3)}',
+'.dnav{margin-bottom:12px}.dnav button:disabled{opacity:.35}',
 '.gchart{margin:0}.gchart svg{display:block;width:100%;height:auto;touch-action:pan-y;user-select:none;-webkit-user-select:none}',
 '.ploader{height:196px;border-radius:16px;background:var(--card2)}',
 '.rel{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 14px;border-radius:18px;background:var(--card2);text-align:left}',
@@ -422,6 +427,14 @@ function fresh(st, sec) {
 }
 /* "Jun 12 ’26": a log date on one line at phone width. */
 function dyear(s) { var d = pd(s); return d ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ’' + String(d.getFullYear()).slice(2) : '—'; }
+/* The LOCAL day an instant fell on: "2026-12-06T00:14Z" is Dec 5 in Virginia, and slicing the
+   ISO string reads it as Dec 6. */
+function dlocal(iso) { var d = new Date(iso); return isFinite(d.getTime()) ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') : ''; }
+function hm(ms) { return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); }
+function hdur(sec) { var m = Math.round(sec / 60); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h ' + (m % 60) + 'm'; }
+/* The card saw the day from its start (its first reading within the first hour). A day it began
+   part-way through does not know the morning: its miles are a floor, and none is not zero. */
+function dwhole(x) { var a = pd(x.d); return !!a && x.from != null && x.from * 1000 <= a.getTime() + 3600000; }
 function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function ago(iso) {
   if (!iso) return '';
@@ -1724,6 +1737,8 @@ class GaragePanel extends HTMLElement {
       else svg += '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(2, bot - y).toFixed(1) + '" rx="' + Math.min(8, bw / 3).toFixed(1) + '" fill="' + fill + '"/>';
       if (o.values) svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" fill="' + (b.cur ? 'var(--ink)' : 'var(--ink2)') + '" font-size="11" font-weight="' + (b.cur ? 700 : 600) + '" text-anchor="middle">' + esc(b.vt) + '</text>';
       if (i % every === 0 || i === n - 1) svg += '<text x="' + cx.toFixed(1) + '" y="186" fill="var(--ink3)" font-size="11" text-anchor="middle">' + esc(b.x) + '</text>';
+      /* A bar that is a day opens it: the whole slot, top to axis, is the target. */
+      if (b.d) svg += '<rect data-act="day" data-d="' + b.d + '" x="' + (cx - slot / 2).toFixed(1) + '" y="' + top + '" width="' + slot.toFixed(1) + '" height="' + (bot - top + 22) + '" fill="transparent" style="cursor:pointer"/>';
       pts.push({ x: cx, y: y, text: b.text });
     });
     if (o.rule) {
@@ -1831,7 +1846,9 @@ class GaragePanel extends HTMLElement {
     if (h === null) html += this._loading();
     else {
       var t1 = Date.now(), t0 = t1 - days * 86400000;
-      var runs = this._runs(h[v.fuel_entity], function (x) { return tank ? x * toL / tank * 100 : x; });
+      /* A wake-up reads exactly 0 before the gauge settles: not a level, and not a gap either. */
+      var raw = (h[v.fuel_entity] || []).filter(function (r) { return r[1] !== 0; });
+      var runs = this._runs(raw, function (x) { return tank ? x * toL / tank * 100 : x; });
       /* The tank holds its level while parked: one line through every reading, out to now. */
       var level = [].concat.apply([], runs);
       if (level.length) level.push([t1, level[level.length - 1][1]]);
@@ -1839,7 +1856,7 @@ class GaragePanel extends HTMLElement {
       else {
         var lowPct = mpg ? Math.min(60, 30 / mpg * 3.785411784 / tank * 100) : null;
         var marks = (v.refuels || []).filter(function (f) { return f.at; }).map(function (f) {
-          return { t: new Date(f.at).getTime(), v: f.after * toL / tank * 100, label: dmonth(f.at.slice(0, 10)) + ' · filled ' + ((f.after - f.before) * toL / 3.785411784).toFixed(1) + ' gal' };
+          return { t: new Date(f.at).getTime(), v: f.after * toL / tank * 100, label: dmonth(dlocal(f.at)) + ' · filled ' + ((f.after - f.before) * toL / 3.785411784).toFixed(1) + ' gal' };
         });
         var self = this;
         html += this._lchart({ t0: t0, t1: t1, lo: 0, hi: 100, runs: [level], marks: marks, ticks: runs.map(function (x) { return x[0][0]; }),
@@ -1847,17 +1864,26 @@ class GaragePanel extends HTMLElement {
           rules: lowPct ? [{ v: lowPct, col: 'var(--soonink)', label: 'under 30 mi', right: true, dash: '1 0' }] : [],
           xl: this._xl(t0, t1, days), aria: 'Tank level, last ' + days + ' days',
           fmt: function (tm, x) { return self._tlabel(tm, days) + ' · ' + Math.round(x) + '%'; } });
-        /* Fuel burned: every drop, no rises. Spread over the days the window actually covers. */
-        var drop = 0, first = null;
-        runs.forEach(function (run) { run.forEach(function (p, i) { if (first === null) first = p[0]; if (i && p[1] < run[i - 1][1]) drop += run[i - 1][1] - p[1]; }); });
-        var spanD = first ? (t1 - first) / 86400000 : 0;
-        if (spanD >= 3) used = drop / 100 * tank / 3.785411784 / spanD * 7;
+        /* Fuel burned, from the card's days (every drive, the tank's level at each end of it).
+           Without them, each run's settled start less its settled end: summing every dip
+           counts the tank sloshing as fuel, and once counted 174 gallons in a week. */
+        var dd = this._days(s, 60);
+        var inWin = (dd || []).filter(function (x) { return pd(x.d).getTime() >= t0 && x.gal != null && dwhole(x) && x.d !== today(); });
+        if (inWin.length >= 2) used = inWin.reduce(function (a, x) { return a + x.gal; }, 0) / inWin.length * 7;
+        else if (dd === null) used = null;
+        else {
+          var drop = 0, first = null;
+          var mid = function (xs) { var q = xs.map(function (p) { return p[1]; }).sort(function (a, b) { return a - b; }); return q[Math.floor(q.length / 2)]; };
+          runs.forEach(function (run) { if (first === null) first = run[0][0]; if (run.length >= 6) drop += Math.max(0, mid(run.slice(0, 3)) - mid(run.slice(-3))); });
+          var spanD = first ? (t1 - first) / 86400000 : 0;
+          if (spanD >= 3) used = drop / 100 * tank / 3.785411784 / spanD * 7;
+        }
       }
     }
     var lastF = (v.refuels || []).slice(-1)[0];
     html += this._rows([
       r && tank ? ['In the tank', (r.v * toL / 3.785411784).toFixed(1) + ' gal'] : null,
-      ['Last fill-up', lastF ? dmonth(lastF.at.slice(0, 10)) : 'none seen yet'],
+      ['Last fill-up', lastF ? dmonth(dlocal(lastF.at)) : 'none seen yet'],
       used != null ? ['Used per week', used.toFixed(1) + ' gal'] : null
     ]);
     return html + this._hlink(v.fuel_entity);
@@ -2003,7 +2029,7 @@ class GaragePanel extends HTMLElement {
      spreading is drawn dashed: an estimate is never drawn as a measurement. */
   _ts_pace(t, s) {
     var v = this._data.vehicle;
-    var html = this._range(s, [['Year', 'y'], ['All', 'all']], 'y');
+    var html = this._range(s, [['Day', 'd'], ['Week', 'w'], ['Year', 'y'], ['All', 'all']], 'd');
     html += this._big(v.pace ? fmt(v.pace) : '—', 'mi a day');
     var pts = (v.points || []).map(function (p) { return [pd(p[0]).getTime(), +p[1]]; }).filter(function (p) { return isFinite(p[0]) && p[1] > 0; });
     if (v.odometer != null) pts.push([Date.now(), v.odometer]);
@@ -2016,7 +2042,45 @@ class GaragePanel extends HTMLElement {
     };
     var near = function (tm) { return pts.some(function (p) { return Math.abs(p[0] - tm) < 10 * 86400000; }); };
     var now = new Date(), bars = [];
-    if (pts.length >= 2) {
+    /* Days and weeks come from the dongle's card, which has every drive; a day it has no file
+       for is spread from the odometer readings and drawn dashed, like any other estimate. */
+    var dw = s.range === 'd' || s.range === 'w';
+    var cd = dw ? this._days(s, 90) : [];
+    /* Before the card, HA's own odometer history: the odometer only moves while it is read, so
+       the last reading before a day's end less the last before its start is that day's miles. */
+    var oh = dw && v.odometer_entity ? this._need(s, [v.odometer_entity], 30) : {};
+    if (cd === null || oh === null) return html + this._loading();
+    var byD = {};
+    cd.forEach(function (x) { byD[x.d] = x; });
+    var dayMi = this._dayMi(cd, (oh || {})[v.odometer_entity]);
+    var d00 = new Date(); d00.setHours(0, 0, 0, 0);
+    if (s.range === 'd') {
+      for (var di = 13; di >= 0; di--) {
+        var dt = new Date(d00); dt.setDate(dt.getDate() - di);
+        var q = dayMi(dt.getTime());
+        if (!q) continue;
+        var dl = dt.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2);
+        bars.push({ v: q.v, x: di === 0 ? 'Today' : dl, cur: di === 0, est: q.est, d: q.card ? dlocal(dt.toISOString()) : null,
+          text: dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ' · ' + (q.est ? '≈ ' : '') + fmt(q.v) + ' mi' });
+      }
+    } else if (s.range === 'w') {
+      var w0 = new Date(d00); w0.setDate(w0.getDate() - ((w0.getDay() + 6) % 7));     // Monday
+      for (var wi = 11; wi >= 0; wi--) {
+        var ws = new Date(w0); ws.setDate(ws.getDate() - wi * 7);
+        var sum = 0, est = false, any = false;
+        for (var dj = 0; dj < 7; dj++) {
+          var de = new Date(ws); de.setDate(de.getDate() + dj);
+          if (de.getTime() > Date.now()) break;
+          var q2 = dayMi(de.getTime());
+          if (!q2) { est = true; continue; }      // a week missing a day is a floor, drawn dashed
+          any = true; sum += q2.v; est = est || q2.est;
+        }
+        if (!any) continue;
+        var wl = ws.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        bars.push({ v: sum, x: wi === 0 ? 'This wk' : wl, cur: wi === 0, est: est,
+          text: 'Week of ' + wl + (wi === 0 ? ' so far' : '') + ' · ' + (est ? '≥ ' : '') + fmt(sum) + ' mi' });
+      }
+    } else if (pts.length >= 2) {
       var first = pts[0][0];
       if (s.range === 'all') {
         for (var y = new Date(first).getFullYear(); y <= now.getFullYear(); y++) {
@@ -2036,10 +2100,12 @@ class GaragePanel extends HTMLElement {
       }
     }
     if (bars.length) {
-      var past = bars.filter(function (b) { return !b.cur; });
+      var past = bars.filter(function (b) { return !b.cur && !(dw && b.est); });   // a partial week is no average
       var avg = past.length ? past.reduce(function (x, b) { return x + b.v; }, 0) / past.length : null;
-      html += this._bchart(bars, { rule: avg, ruleLabel: avg ? 'avg ' + fmt(avg) + (s.range === 'all' ? ' / yr' : ' / mo') : '', aria: s.range === 'all' ? 'Miles each year' : 'Miles each month, last 12 months' });
-    } else html += this._nodata('Pace needs two odometer readings.');
+      var per = { d: ' / day', w: ' / wk', y: ' / mo', all: ' / yr' }[s.range];
+      html += this._bchart(bars, { rule: avg, ruleLabel: avg ? 'avg ' + fmt(avg) + per : '',
+        aria: { d: 'Miles each day, last two weeks', w: 'Miles each week, last 12 weeks', y: 'Miles each month, last 12 months', all: 'Miles each year' }[s.range] });
+    } else html += this._nodata(s.range === 'd' || s.range === 'w' ? 'The dongle’s card has no days yet.' : 'Pace needs two odometer readings.');
     var rows = [];
     if (pts.length >= 2) {
       var j1 = new Date(now.getFullYear(), 0, 1).getTime();
@@ -2139,6 +2205,94 @@ class GaragePanel extends HTMLElement {
     return html + (sc ? this._rel('oil') : '') + this._hlink(t.entity);
   }
 
+  /* The card's day summaries (garage/days): null while they load, [] when there are none. */
+  _days(s, n) {
+    var self = this, v = this._data.vehicle;
+    this._dc = this._dc || {};
+    var key = v.entry_id + '|' + n, c = this._dc[key];
+    if (c && c.out && Date.now() - c.at < 120000) return c.out;
+    if (!c || (c.out && Date.now() - c.at >= 120000)) {
+      c = this._dc[key] = { at: Date.now(), out: c && c.out };
+      this._hass.callWS({ type: 'garage/days', entry_id: v.entry_id, days: n }).then(function (r) {
+        c.out = (r && r.days) || []; c.at = Date.now();
+        if (self._sheet === s) self._renderSheet(true);
+      }, function () { c.out = []; c.at = Date.now(); if (self._sheet === s) self._renderSheet(true); });
+    }
+    return c.out || null;
+  }
+
+  /* Miles on the local day starting at t: the card's day where it saw the whole of it, else HA's
+     odometer history (the odometer only moves while it is read, so the last reading before the
+     day's end less the last before its start is the day), else null: not known, not zero. */
+  _dayMi(cd, odo) {
+    var v = this._data.vehicle;
+    var od = (odo || []).filter(function (r) { return r[1] != null && r[1] > 0; });
+    var oconv = this._unit(v.odometer_entity) === 'km' ? 0.621371 : 1;
+    var lastBy = function (t) { var x = null; for (var i = 0; i < od.length && od[i][0] <= t; i++) x = od[i][1]; return x; };
+    var byD = {};
+    (cd || []).forEach(function (x) { byD[x.d] = x; });
+    return function (t) {
+      var x = byD[dlocal(new Date(t).toISOString())];
+      if (x && dwhole(x)) return { v: x.mi, est: false, card: true };
+      var a0 = lastBy(t), b0 = lastBy(Math.min(Date.now(), t + 86400000));
+      if (a0 != null && b0 != null) return { v: Math.max(x ? x.mi : 0, (b0 - a0) * oconv), est: false, card: !!x };
+      return null;
+    };
+  }
+
+  /* One day's drives on a 24-hour track. ds: [[a_ms, b_ms], ...] */
+  _dayStrip(ds, a, w, h) {
+    var out = '';
+    ds.forEach(function (x) {
+      var xa = Math.max(0, (x[0] - a) / 86400000) * w, xb = Math.min(1, (x[1] - a) / 86400000) * w;
+      out += '<rect x="' + xa.toFixed(1) + '" y="0" width="' + Math.max(2, xb - xa).toFixed(1) + '" height="' + h + '" rx="' + Math.min(3, h / 2) + '" fill="var(--cav)"/>';
+    });
+    return out;
+  }
+
+  /* A day: how far, how long, how many trips, the fuel, the tires, the hottest the engine ran. */
+  _daySheet(s) {
+    var v = this._data.vehicle, self = this;
+    var dd = this._days(s, 60);
+    var d0 = pd(s.d), a = d0.getTime();
+    var title = d0.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+    var html = this._sheetHead(title, '<span class="ico">' + I.odo + '</span>');
+    if (dd === null) return html + this._big('…', '') + this._loading();
+    var day = dd.find(function (x) { return x.d === s.d; });
+    var prev = null, next = null;
+    for (var k = 0; k < dd.length; k++) { if (dd[k].d < s.d) prev = dd[k].d; if (dd[k].d > s.d && !next) next = dd[k].d; }
+    html += '<div class="seg dnav" role="group" aria-label="Day">' +
+      '<button data-act="day" data-d="' + (prev || '') + '"' + (prev ? '' : ' disabled') + ' aria-label="Day before">‹ ' + (prev ? esc(pd(prev).toLocaleDateString('en-US', { weekday: 'short' })) : '') + '</button>' +
+      '<button data-act="day" data-d="' + (next || '') + '"' + (next ? '' : ' disabled') + ' aria-label="Day after">' + (next ? esc(pd(next).toLocaleDateString('en-US', { weekday: 'short' })) : '') + ' ›</button></div>';
+    if (!day) return html + this._big('—', 'mi') + this._nodata('The dongle’s card has nothing for this day.');
+    var whole = dwhole(day);
+    html += this._big((whole ? '' : '≥ ') + (day.mi >= 10 ? fmt(day.mi) : day.mi.toFixed(1)), 'mi');
+    var ds = (day.drives || []).map(function (x) { return [x.a * 1000, x.b * 1000]; });
+    var W = 318;
+    var svg = '<svg viewBox="0 0 350 40" role="img" aria-label="Drives across the day"><g transform="translate(16,4)"><rect width="' + W + '" height="14" rx="4" fill="var(--track)"/>' + this._dayStrip(ds, a, W, 14) + '</g>';
+    ['12a', '6a', '12p', '6p', '12a'].forEach(function (l, j) { svg += '<text x="' + (16 + j * W / 4) + '" y="36" fill="var(--ink3)" font-size="11" text-anchor="' + (j === 0 ? 'start' : j === 4 ? 'end' : 'middle') + '">' + l + '</text>'; });
+    html += '<figure class="gchart">' + svg + '</svg></figure>';
+    var fill = (v.refuels || []).filter(function (f) { return f.at && dlocal(f.at) === s.d; });
+    var toG = (this._unit(v.fuel_entity) === 'gal' ? 3.785411784 : 1) / 3.785411784;
+    var avg = function (o) { var ks = Object.keys(o || {}); return ks.length ? ks.reduce(function (x, k2) { return x + o[k2]; }, 0) / ks.length : null; };
+    var tc = day.tires ? avg(day.tires.cold) : null, tw = day.tires ? avg(day.tires.warm) : null;
+    var n = (day.drives || []).length;
+    html += this._rows([
+      whole ? null : ['Recorded from', hm(day.from * 1000)],
+      n ? ['Driving', hdur(day.drive_s)] : null,
+      n ? ['Trips', n + (day.starts > n ? ' · ' + day.starts + ' starts' : '')] : ['Trips', whole ? 'Parked all day' : 'None recorded'],
+      day.gal != null && n ? ['Fuel', day.gal.toFixed(1) + ' gal' + (day.mpg ? ' · ' + day.mpg.toFixed(1) + ' mpg' : '')] : null,
+      fill.length ? ['Filled up', fill.map(function (f) { return hm(new Date(f.at).getTime()) + ' · ' + ((f.after - f.before) * toG).toFixed(1) + ' gal'; }).join(', ')] : null,
+      tc != null ? ['Tires', Math.round(tc) + (tw != null ? ' → ' + Math.round(tw) : '') + ' psi'] : null,
+      day.cool_max_f != null && n ? ['Engine peak', day.cool_max_f + '°F'] : null,
+      day.volt_min != null ? ['Battery', day.volt_min.toFixed(1) + (day.volt_max != null && day.volt_max - day.volt_min >= 0.1 ? '–' + day.volt_max.toFixed(1) : '') + ' V'] : null
+    ]);
+    if (n) html += '<div class="eyebrow">Trips</div>' + this._rows((day.drives || []).map(function (x) {
+      return [hm(x.a * 1000) + ' – ' + hm(x.b * 1000), (x.mi >= 10 ? fmt(x.mi) : x.mi.toFixed(1)) + ' mi'];
+    }));
+    return html;
+  }
+
   /* Where the truck is. There is no GPS fix, so this reads the dongle itself: it only reaches
      Home Assistant over home Wi-Fi, so going quiet with the engine running means it drove
      away, and going quiet with the engine off means it fell asleep at home. */
@@ -2147,7 +2301,7 @@ class GaragePanel extends HTMLElement {
     var v = this._data.vehicle, be = v.battery_entity;
     if (!be) return this._big('—', 'no dongle') + this._nodata('Needs the dongle’s voltage sensor.');
     if (!t.phone || !t.audio) return this._big('—', 'no phone') + this._nodata('Needs the phone’s location and audio-output sensors.');
-    var h = this._need(s, [be, t.audio, t.phone, t.place], 8, true);   // parked: HA alone, like the tile
+    var h = this._need(s, [be, t.audio, t.phone, t.place, v.odometer_entity], 8, true);   // parked: HA alone, like the tile; the card's days come apart
     if (h === null) return this._big('…', '') + this._loading();
     var spans = parkSpans(h[be], h[t.audio], h[t.phone], t.place ? h[t.place] : [], Date.now());
     var stops = spans.filter(function (x) { return x[0] !== 'drive'; });
@@ -2157,25 +2311,42 @@ class GaragePanel extends HTMLElement {
     var t1 = Date.now(), d0 = new Date(); d0.setHours(0, 0, 0, 0);
     var day0 = d0.getTime() - 6 * 86400000;
     var seen = {};
-    var svg = '<svg viewBox="0 0 350 128" role="img" aria-label="Where it was parked, each of the last 7 days">' + parkHatch('pkh-s');
-    for (var di = 0; di < 7; di++) {
-      var a = day0 + di * 86400000, b = a + 86400000, y = 2 + di * 17;
-      var lab = new Date(a).toLocaleDateString('en-US', { weekday: 'short' });
-      svg += '<text x="0" y="' + (y + 10) + '" fill="var(--ink3)" font-size="11" font-weight="600">' + lab + '</text><rect x="36" y="' + y + '" width="298" height="12" rx="3" fill="var(--track)"/>';
+    /* HA says where it stood; the dongle's card says when it moved, and how far, even on a
+       drive HA never heard. Each day is a row you can open. */
+    var cd = this._days(s, 60) || [];
+    var byD = {};
+    cd.forEach(function (x) { byD[x.d] = x; });
+    var dayMi = this._dayMi(cd, h[v.odometer_entity]);
+    var rowsH = '';
+    for (var di = 6; di >= 0; di--) {
+      var a = day0 + di * 86400000, b = a + 86400000;
+      var dk = dlocal(new Date(a).toISOString()), cday = byD[dk];
+      var lab = di === 6 ? 'Today' : new Date(a).toLocaleDateString('en-US', { weekday: 'short' });
+      var svg = '<svg viewBox="0 0 250 14" preserveAspectRatio="none" aria-hidden="true">' + parkHatch('pkh-' + di) + '<rect width="250" height="14" rx="3" fill="var(--track)"/>';
       spans.forEach(function (sp) {
+        if (sp[0] === 'drive' && cday) return;     // the card's drives are the truer ones
         var sa = Math.max(a, sp[1]), sb = Math.min(b, sp[2], t1);
         if (sb <= sa) return;
         seen[sp[0]] = 1;
-        var dr = sp[0] === 'drive';      // a drive is a thin line through the day, not a place
-        svg += '<rect x="' + (36 + (sa - a) / 86400000 * 298).toFixed(1) + '" y="' + (dr ? y + 4 : y) + '" width="' + Math.max(1, (sb - sa) / 86400000 * 298).toFixed(1) + '" height="' + (dr ? 4 : 12) + '" rx="' + (dr ? 2 : 3) + '" fill="' + parkFill(sp[0], 'pkh-s') + '"/>';
+        var dr = sp[0] === 'drive';
+        svg += '<rect x="' + ((sa - a) / 86400000 * 250).toFixed(1) + '" y="' + (dr ? 3 : 0) + '" width="' + Math.max(2, (sb - sa) / 86400000 * 250).toFixed(1) + '" height="' + (dr ? 8 : 14) + '" rx="' + (dr ? 2 : 3) + '" fill="' + (dr ? 'var(--ink)' : parkFill(sp[0], 'pkh-' + di)) + '"' + (dr ? ' stroke="var(--card)" stroke-width="1"' : '') + '/>';
       });
+      if (cday) (cday.drives || []).forEach(function (x) {
+        seen.drive = 1;
+        var xa = (x.a * 1000 - a) / 86400000 * 250, xb = (x.b * 1000 - a) / 86400000 * 250;
+        svg += '<rect x="' + xa.toFixed(1) + '" y="3" width="' + Math.max(2, xb - xa).toFixed(1) + '" height="8" rx="2" fill="var(--ink)" stroke="var(--card)" stroke-width="1"/>';
+      });
+      svg += '</svg>';
+      var q = dayMi(a);
+      var mi = !q ? '—' : q.v >= 10 ? fmt(q.v) : q.v >= 0.05 ? q.v.toFixed(1) : '0';
+      rowsH += '<button class="pkday"' + (cday ? ' data-act="day" data-d="' + dk + '"' : ' aria-disabled="true"') + '><span class="l">' + esc(lab) + '</span>' + svg +
+        '<span class="m">' + mi + '<small>' + (mi !== '—' ? ' mi' : '') + '</small></span></button>';
     }
-    svg += '</svg>';
     var keys = ['home'].concat(Object.keys(seen).filter(function (k) { return ['home', 'away', 'unknown', 'drive'].indexOf(k) < 0; }).sort(), ['away', 'unknown', 'drive'])
       .filter(function (k) { return seen[k]; });
     var sw = function (fill, thin) { return '<i style="background:' + fill + ';height:' + (thin ? 4 : 10) + 'px;width:10px;border-radius:' + (thin ? 2 : 3) + 'px"></i>'; };
-    html += '<figure class="gchart">' + svg + '<figcaption class="tleg">' + keys.map(function (k) {
-      return '<span>' + (k === 'unknown' ? '<i class="hatchbox" style="height:10px;width:10px;border-radius:3px"></i>' : sw(parkFill(k), k === 'drive')) + esc(parkLabel(k)) + '</span>';
+    html += '<figure class="gchart"><div class="pkdays">' + rowsH + '</div><figcaption class="tleg">' + keys.map(function (k) {
+      return '<span>' + (k === 'unknown' ? '<i class="hatchbox" style="height:10px;width:10px;border-radius:3px"></i>' : k === 'drive' ? sw('var(--ink)') : sw(parkFill(k))) + esc(parkLabel(k)) + '</span>';
     }).join('') + '<span>' + sw('var(--track)') + 'No reading</span></figcaption></figure>';
     var rest = (v.rest || []).filter(function (x) { return x.v < 13.0; }).slice(-1)[0];
     html += this._rows([
@@ -2324,7 +2495,7 @@ class GaragePanel extends HTMLElement {
   _renderSheet(keep) {
     var s = this._sheet;
     if (!s || !this._data || !this._data.vehicle) return;
-    var body = s.kind === 'item' ? this._itemSheet(s.n) : s.kind === 'poster' ? this._posterSheet() : s.kind === 'catchup' ? this._catchSheet(s) : s.kind === 'odo' ? this._odoSheet() : s.kind === 'tire' ? this._tireSheet(s) : s.kind === 'tile' ? this._tileSheet(s) : s.kind === 'receipt' ? this._receiptSheet(s) : this._logSheet(s);
+    var body = s.kind === 'item' ? this._itemSheet(s.n) : s.kind === 'poster' ? this._posterSheet() : s.kind === 'catchup' ? this._catchSheet(s) : s.kind === 'odo' ? this._odoSheet() : s.kind === 'tire' ? this._tireSheet(s) : s.kind === 'tile' ? this._tileSheet(s) : s.kind === 'day' ? this._daySheet(s) : s.kind === 'receipt' ? this._receiptSheet(s) : this._logSheet(s);
     var inner = this._sw.querySelector('.sheet .in');
     if (keep && inner) { var y = inner.scrollTop; inner.innerHTML = body; inner.scrollTop = y; return; }
     this._sw.innerHTML = '<div class="scrim" data-act="close"></div><div class="sheet" role="dialog" aria-modal="true"><div class="in">' + body + '</div></div>';
@@ -2651,11 +2822,17 @@ class GaragePanel extends HTMLElement {
     if (a === 'poster') { this._open({ kind: 'poster' }); return; }
     if (a === 'close') {
       /* A receipt opened from an entry goes back to that entry, not all the way out. */
-      if (this._sheet && this._sheet.kind === 'receipt' && this._sheet.back) { this._open(this._sheet.back); return; }
+      if (this._sheet && (this._sheet.kind === 'receipt' || this._sheet.kind === 'day') && this._sheet.back) { this._open(this._sheet.back); return; }
       this._close(); return;
     }
     if (a === 'tire') { this._open({ kind: 'tire', pos: el.dataset.pos }); return; }
     if (a === 'tile') { this._open({ kind: 'tile', i: +el.dataset.i }); return; }
+    if (a === 'day') {
+      if (!el.dataset.d || el.disabled) return;
+      var from = this._sheet && this._sheet.kind === 'day' ? this._sheet.back : this._sheet;
+      this._open({ kind: 'day', d: el.dataset.d, back: from });
+      return;
+    }
     if (a === 'trange') { this._sheet.range = el.dataset.r; this._renderSheet(true); return; }
     if (a === 'moreinfo') { this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: el.dataset.e } })); return; }
     if (a === 'tpos') { this._sheet.pos = el.dataset.pos; this._renderSheet(true); return; }

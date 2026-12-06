@@ -95,7 +95,7 @@ def test_it_is_wired_and_never_touches_live_states():
 def test_only_the_chart_sheets_are_filled():
     assert "this._hist(ids, days, !haOnly)" in JS and "return self._sdFill(out, t0, ids)" in JS
     assert "type: 'garage/sdlog'" in JS
-    assert "this._need(s, [be, t.audio, t.phone, t.place], 8, true)" in JS     # Parked: HA alone
+    assert "this._need(s, [be, t.audio, t.phone, t.place, v.odometer_entity], 8, true)" in JS     # Parked: HA alone (+ the card's days apart)
     assert "this._hist([v.battery_entity, t.audio, t.phone, t.place], 8)" in JS  # Parked tile: HA alone
 
 
