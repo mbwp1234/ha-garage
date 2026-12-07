@@ -108,6 +108,10 @@ class GarageRuntime:
     dongle_expect: dict[str, Any] = field(default_factory=dict)   # settings.json "dongle" -> "expect"
     dongle_drift: list[str] | None = None                    # None until the dongle has answered
     dongle_checked: str | None = None
+    connected_entity: str | None = None                      # settings.json "presence" -> "connected"
+    rest_entity: str | None = None                           # settings.json "presence" -> "rest_voltage"
+    rest_last: float | None = None
+    maf_mpg: dict[str, Any] | None = None                    # days.maf_economy over 30 days
 
     def tire_summary(self) -> dict[str, Any]:
         c = self.tire_cfg or {}
@@ -136,6 +140,9 @@ class GarageRuntime:
         self.tire_cfg = settings.get("tires") if isinstance(settings.get("tires"), dict) else {}
         self.sd_cfg = settings.get("sdlog")
         self.dongle_expect = gdongle.parse_expect(settings.get("dongle"))
+        pres = settings.get("presence") if isinstance(settings.get("presence"), dict) else {}
+        self.connected_entity = pres.get("connected") if isinstance(pres.get("connected"), str) else None
+        self.rest_entity = pres.get("rest_voltage") if isinstance(pres.get("rest_voltage"), str) else None
         self.statuses = compute(self.schedule, entries, self.odometer, dt_util.now().date(),
                                 settings.get("profile", {}), settings.get("months", {}))
         self.summary = summary(self.statuses, len(entries))
@@ -143,6 +150,12 @@ class GarageRuntime:
         self.pace = pace_per_day(entries, self.odometer, today)
         self.points = sorted([e["date"], e["odometer"]] for e in entries
                              if e.get("odometer") is not None and e.get("date"))
+        try:
+            root, d = self.store.root, today.isoformat()
+            self.maf_mpg = await self.hass.async_add_executor_job(
+                lambda: gdays.maf_economy(gdays.recent(root, d, 30)))
+        except Exception as err:  # noqa: BLE001 - the share unreadable: keep the last answer
+            _LOGGER.debug("Garage %s: airflow economy not read: %s", self.name, err)
         async_dispatcher_send(self.hass, SIGNAL_UPDATED.format(self.entry_id))
 
     def _known_odometer(self, typed: Any, entries: list[dict[str, Any]]) -> None:
@@ -164,11 +177,17 @@ class GarageRuntime:
     def economy(self) -> dict[str, Any]:
         last = self.stats.get("fuel_last") or {}
         e = gstats.economy(self.stats, self.tank_l, self.odometer, last.get("litres"))
-        mpg, basis = e["mpg"], "learned"
+        # Airflow (30 days of drives, MAF) is measured every drive; the tank gauge needs a quarter
+        # tank between fill-ups and moves in 0.5 L steps. Airflow wins once it has 50 miles.
+        mpg_l, basis_l = e["mpg"], "tank"
+        if self.maf_mpg and self.maf_mpg.get("mpg"):
+            mpg_l, basis_l = self.maf_mpg["mpg"], "airflow"
+        mpg, basis = mpg_l, "learned"
         if mpg is None and self.assumed_mpg:
             mpg, basis = self.assumed_mpg, "assumed"
         litres = last.get("litres")
-        return {"mpg": e["mpg"], "segments": e["segments"], "tanks": e.get("tanks", []), "range": gstats.range_miles(litres, mpg),
+        return {"mpg": mpg_l, "mpg_basis": basis_l if mpg_l is not None else None, "gauge_mpg": e["mpg"],
+                "segments": e["segments"], "tanks": e.get("tanks", []), "range": gstats.range_miles(litres, mpg),
                 "range_basis": basis if mpg else None, "litres": litres, "as_of": last.get("at"),
                 "percent": round(litres / self.tank_l * 100, 1) if litres is not None and self.tank_l else None}
 
@@ -214,6 +233,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.warning("Garage storage is not mounted at %s; logging is disabled until it is", status["path"])
 
     await _async_register_globals(hass)
+    # The sensor platform needs to know now whether the vehicle has tires to publish.
+    try:
+        early = await hass.async_add_executor_job(store.settings) if status["exists"] else {}
+        if isinstance(early.get("tires"), dict):
+            rt.tire_cfg = early["tires"]
+    except GarageError:
+        pass
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await rt.async_refresh()   # also reads settings.json "tires", which _track_learning needs
 
@@ -292,6 +318,8 @@ def _track_learning(hass: HomeAssistant, entry: ConfigEntry, rt: GarageRuntime) 
             if gstats.on_battery_reading(rt.stats, v):
                 hass.async_create_task(save(force=True))
             return
+        if rt.connected_entity:                  # asleep is the connected sensor's to say
+            return
         if rt.batt_last is not None and _num(event.data.get("old_state")) is not None:
             gstats.on_battery_sleep(rt.stats, rt.batt_last, dt_util.utcnow().isoformat(timespec="seconds"))
             rt.batt_last = None
@@ -310,6 +338,36 @@ def _track_learning(hass: HomeAssistant, entry: ConfigEntry, rt: GarageRuntime) 
     if rt.battery_entity:
         rt.batt_last = _num(hass.states.get(rt.battery_entity))
         entry.async_on_unload(async_track_state_change_event(hass, [rt.battery_entity], battery_changed))
+
+    # Since 2026-12-06 the dongle's integration keeps its last values while it sleeps
+    # (keep_last_values), so nothing goes unavailable any more: asleep is the connected
+    # sensor going off. The battery at rest reads the dongle's own voltage, which it measures
+    # on every hourly wake; the ECU's LV_V freezes at shutdown once AutoPID pauses, so its
+    # last value is surface charge minutes after the drive, never the battery at rest.
+    if rt.rest_entity:
+        rt.rest_last = _num(hass.states.get(rt.rest_entity))
+
+        @callback
+        def rest_changed(event) -> None:
+            v = _num(event.data.get("new_state"))
+            if v is not None:
+                rt.rest_last = v
+
+        entry.async_on_unload(async_track_state_change_event(hass, [rt.rest_entity], rest_changed))
+
+    if rt.connected_entity:
+        @callback
+        def connected_changed(event) -> None:
+            old, new = event.data.get("old_state"), event.data.get("new_state")
+            if not (old is not None and old.state == "on" and new is not None and new.state != "on"):
+                return
+            v = rt.rest_last if rt.rest_entity else rt.batt_last
+            if v is not None:
+                gstats.on_battery_sleep(rt.stats, v, dt_util.utcnow().isoformat(timespec="seconds"))
+            hass.async_create_task(save(force=True))
+            async_dispatcher_send(hass, SIGNAL_UPDATED.format(rt.entry_id))
+
+        entry.async_on_unload(async_track_state_change_event(hass, [rt.connected_entity], connected_changed))
 
     # Tires: settings.json "tires" {"psi": {fl, fr, rl, rr: entity}, "temp": {...}, "placard", "light"}.
     # Read once here: a changed entity map needs the entry reloaded (placard edits do not).
@@ -433,6 +491,7 @@ def _track_learning(hass: HomeAssistant, entry: ConfigEntry, rt: GarageRuntime) 
                 n = await _sd_pull(hass, rt, sd)
                 if n:
                     _LOGGER.debug("Garage %s: %s card-log rows copied", rt.name, n)
+                    await rt.async_refresh()      # new drives: the airflow economy moves
                 if rt.dongle_expect:
                     await _dongle_check(hass, rt, sd)
             except Exception as err:      # away from home, asleep, busy: the next pull catches up
@@ -600,6 +659,12 @@ async def _sd_pull(hass: HomeAssistant, rt: GarageRuntime, sd: dict[str, Any]) -
     units.setdefault("batt_voltage", "V")
     tz = dt_util.DEFAULT_TIME_ZONE
     total, file = 0, None
+    touched: set[str] = set()
+    if int(state.get("deduped") or 0) < 1:
+        # Once: the days copied before v0.23.0, some with a stretch copied twice.
+        def all_days():
+            return sorted(p.stem for p in (root / gsdlog.DIR).glob("*.jsonl"))
+        touched |= set(await hass.async_add_executor_job(all_days))
     for _ in range(gsdlog.MAX_PAGES):
         st, text = await get(f"/api/logger/export?stream=params&since={cursor}&limit={gsdlog.PAGE_ROWS}")
         if st != 200:
@@ -607,6 +672,7 @@ async def _sd_pull(hass: HomeAssistant, rt: GarageRuntime, sd: dict[str, Any]) -
         rows, nxt, more, file = gsdlog.parse_page(text, file, journal, offset)
         if rows:
             total += await hass.async_add_executor_job(gsdlog.append_rows, root, rows, tz)
+            touched |= gsdlog.days_of(rows, tz)
         if not nxt or nxt == cursor:
             break
         cursor = nxt
@@ -616,6 +682,14 @@ async def _sd_pull(hass: HomeAssistant, rt: GarageRuntime, sd: dict[str, Any]) -
         await hass.async_add_executor_job(gsdlog.write_state, root, state)
         if not more:
             break
+    dropped = 0
+    for d in sorted(touched):
+        dropped += await hass.async_add_executor_job(gsdlog.dedupe_day, root, d)
+    if dropped:
+        _LOGGER.info("Garage %s: %s copied card-log rows dropped", rt.name, dropped)
+    if touched and int(state.get("deduped") or 0) < 1:
+        state["deduped"] = 1
+        await hass.async_add_executor_job(gsdlog.write_state, root, state)
     return total
 
 

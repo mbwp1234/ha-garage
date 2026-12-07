@@ -193,6 +193,44 @@ def append_rows(root: Path, rows: Iterable[list[Any]], tz) -> int:
     return n
 
 
+DUP_S = 1.5    # the same parameter at the same value this close to its last reading: a copy
+
+
+def dedupe_rows(rows: Iterable[tuple[float, str, float]]) -> list[list[Any]]:
+    """Rows sorted by time with copies dropped. A card page pulled twice (an interrupted pull,
+    before the cursor was saved per page) came back with a re-read clock offset, about a
+    second later than the first copy, so the copies are near, not exact: a parameter repeating
+    its own last value within DUP_S is the copy. A real repeat that close carries nothing new."""
+    out: list[list[Any]] = []
+    last: dict[str, tuple[float, float]] = {}
+    for t, name, v in sorted(rows, key=lambda r: r[0]):
+        prev = last.get(name)
+        if prev is not None and prev[1] == v and t - prev[0] <= DUP_S:
+            continue
+        last[name] = (t, v)
+        out.append([t, name, v])
+    return out
+
+
+def dedupe_day(root: Path, day: str) -> int:
+    """Rewrite a day's file sorted and without copies. Returns how many rows were dropped."""
+    p = root / DIR / f"{day}.jsonl"
+    if not p.is_file():
+        return 0
+    rows = list(_day_rows(p))
+    keep = dedupe_rows(rows)
+    if len(keep) == len(rows) and all(a[0] <= b[0] for a, b in zip(rows, rows[1:])):
+        return 0
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in keep), encoding="utf-8")
+    tmp.replace(p)
+    return len(rows) - len(keep)
+
+
+def days_of(rows: Iterable[list[Any]], tz) -> set[str]:
+    return {day_of(r[0], tz) for r in rows}
+
+
 def read_state(root: Path) -> dict[str, Any]:
     p = root / DIR / STATE_FILE
     try:

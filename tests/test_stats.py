@@ -96,7 +96,7 @@ def test_battery_rest_rejects_nonsense():
     stats.on_battery_sleep(s, 12.62, "t1")
     stats.on_battery_sleep(s, 0.0, "t2")
     stats.on_battery_sleep(s, 99.0, "t3")
-    assert s["rest"] == [{"at": "t1", "v": 12.62}]
+    assert s["rest"] == [{"at": "t1", "v": 12.62, "off": "t1"}]
 
 
 def test_range_is_none_without_economy():
@@ -111,7 +111,7 @@ def test_battery_rest_rejects_the_alternator():
     s = stats.empty()
     stats.on_battery_sleep(s, 13.81, "drive")
     stats.on_battery_sleep(s, 12.95, "rest")
-    assert s["rest"] == [{"at": "rest", "v": 12.95}]
+    assert s["rest"] == [{"at": "rest", "v": 12.95, "off": "rest"}]
     s["rest"] = [{"at": "a", "v": 12.52}, {"at": "b", "v": 13.81}, {"at": "c", "v": 13.82}, {"at": "d", "v": 12.6}]
     stats.clean(s)
     assert [r["at"] for r in s["rest"]] == ["a", "d"]
@@ -133,7 +133,7 @@ def test_one_rest_sample_per_parked_spell():
     stats.on_battery_sleep(s, 12.62, "t1")
     stats.on_battery_sleep(s, 12.51, "t2")             # hourly wake: replaces, settles lower
     stats.on_battery_sleep(s, 12.48, "t3")
-    assert s["rest"] == [{"at": "t3", "v": 12.48}]
+    assert s["rest"] == [{"at": "t3", "v": 12.48, "off": "t1"}]
     assert stats.on_battery_reading(s, 12.48) is False  # still parked
     assert stats.on_battery_reading(s, 14.1) is True    # engine running: spell over
     assert stats.on_battery_reading(s, 14.1) is False
@@ -178,3 +178,21 @@ def test_a_second_stop_is_judged_on_its_own():
     evs = [stats.on_fuel(s, v, 100.0, at(m), TANK) for m, v in [(20, 73.0), (20.5, 72.5), (21, 72.8), (21.5, 72.5)]]
     got = [e for e in evs if e]
     assert len(got) == 1 and got[0]["at"] == at(20) and got[0]["after"] > 72
+
+
+def test_rest_waits_out_the_surface_charge():
+    s = stats.empty()
+    stats.on_battery_sleep(s, 12.79, at(10))        # 10 min after shutdown: surface charge
+    assert s["rest"][-1]["off"] == at(10) and not stats.settled(s["rest"][-1])
+    stats.on_battery_sleep(s, 12.41, at(200))       # an hourly wake later, same parked spell
+    r = stats.rest_now(s)
+    assert r["v"] == 12.41 and r["off"] == at(10) and stats.settled(r)
+    stats.on_battery_reading(s, 14.1)               # next drive
+    stats.on_battery_sleep(s, 12.75, at(400))       # minutes after it: not yet the battery
+    assert stats.rest_now(s)["v"] == 12.41          # the settled one stands until it is replaced
+
+
+def test_sleep_is_the_connected_sensor_once_values_are_kept():
+    init = (ROOT / "custom_components" / "garage" / "__init__.py").read_text()
+    assert "def connected_changed" in init and "rt.connected_entity], connected_changed" in init
+    assert "if rt.connected_entity:                  # asleep is the connected sensor's to say" in init
