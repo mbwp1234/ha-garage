@@ -210,3 +210,18 @@ def test_unread_tiles_fold_into_one_chip_row():
     assert '<div class="deadrow" id="deadtiles" hidden></div>' in JS
     assert "row.hidden = !dead.length;" in JS
     assert "(lead ? ' lead' : '')" in JS
+
+
+def test_a_car_is_not_drawn_as_the_truck():
+    """v0.24: the Kona wore the Tacoma's TRD wheel, A/T sidewall and pickup glyph."""
+    glyph = JS.split("  _tireSvg(psi, placard, w, street) {")[1].split("\n  _tireState(")[0]
+    # the car's own wheel, scaled into a low-profile tire, sagging half as far so a flat
+    # never pushes the bigger wheel through the ground line
+    assert "(street ? CAR_WHEEL : TRD_WHEEL)" in glyph and "scale(1.3)" in glyph
+    assert "cy = 37 + (street ? 5 : 10) * d" in glyph and "R - gr - (street ? 2.4 : 5.6)" in glyph
+    # the map's "now" marker and the no-picture fallback follow the body, never I.truck outright
+    assert "' + I.truck + '" not in JS and JS.count("this._glyph()") == 3
+    assert "c.body === 'car' ? I.car : I.truck" in JS
+    # sentences a car can reach name a car
+    for s in ("after the truck has", "when the truck has", "'truck not reporting'", "'Truck’s reminder'", "The truck’s reminder"):
+        assert s not in JS, s

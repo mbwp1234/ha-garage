@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.22.0';
+var VERSION = '0.24.0';
 var TAG = 'garage-panel-' + VERSION.replace(/\./g, '-');
 if (customElements.get(TAG)) return;
 
@@ -351,6 +351,7 @@ var I = {
   log: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8l4 4v14H4V3z"/><path d="M8 11h8M8 15h6"/></svg>',
   q: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9.2 9a3 3 0 1 1 4 2.8c-.8.4-1.2 1-1.2 1.8V15M12 18.5v.5"/></svg>',
   truck: '<svg width="34" height="20" viewBox="0 0 24 14" fill="currentColor" aria-hidden="true"><path d="M1 10V7.5l2-.6L5.2 3h5.6l1.4 3H23v4z"/><circle cx="6" cy="11" r="2.4" fill="var(--card)" stroke="currentColor" stroke-width="1.6"/><circle cx="18" cy="11" r="2.4" fill="var(--card)" stroke="currentColor" stroke-width="1.6"/></svg>',
+  car: '<svg width="34" height="20" viewBox="0 0 24 14" fill="currentColor" aria-hidden="true"><path d="M1 10V7.8l1.6-.9 3.6-.6L8.6 3.4h7.2l3.4 3 2.6.6L23 8.4V10z"/><circle cx="6" cy="11" r="2.4" fill="var(--card)" stroke="currentColor" stroke-width="1.6"/><circle cx="18" cy="11" r="2.4" fill="var(--card)" stroke="currentColor" stroke-width="1.6"/></svg>',
   fuel: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M3 21h13M4 10h11M15 8l3 2v7a1.5 1.5 0 0 0 3 0V9l-3-3"/></svg>',
   batt: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="7" width="18" height="12" rx="2"/><path d="M7 7V5M17 7V5M7 13h3M15.5 11.5v3M14 13h3"/></svg>',
   trim: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 12h16M12 4v16"/><circle cx="9" cy="12" r="2.5" fill="currentColor"/></svg>',
@@ -390,6 +391,26 @@ var TRD_WHEEL = (function () {
   return '<circle r="15.6" fill="#0F1114"/><circle r="14.9" fill="none" stroke="#9AA2AB" stroke-width="1.3"/><circle r="13.9" fill="none" stroke="#2E3338" stroke-width=".7"/>' +
     '<path d="' + g + '" fill="#4B5159"/><path d="' + s + '" fill="#BCC3CB"/><path d="' + d + '" fill="#2A2E33"/>' +
     '<circle r="5.2" fill="#4B5159" stroke="#2A2E33" stroke-width=".6"/><circle r="2.7" fill="#C9CFD6"/><circle r="1.1" fill="#7A8594"/>';
+})();
+
+/* Kona N Line 18": ten slim gunmetal spokes twisted into a pinwheel, each forking near the
+   rim, a machined bright edge down one side, dark pockets, thin lip and a small cap. */
+var CAR_WHEEL = (function () {
+  var f = function (n) { return Math.round(n * 10) / 10; }, TAU = Math.PI * 2;
+  var Q = function (r, a) { return f(r * Math.sin(a)) + ' ' + f(-r * Math.cos(a)); };
+  var poly = function (p) { return 'M' + p.join(' L') + ' Z '; };
+  var g = '', s = '';
+  for (var i = 0; i < 10; i++) {
+    var a = i / 10 * TAU, t = 0.4, m = a + t * 0.5;
+    g += poly([Q(4.6, a - 0.22), Q(4.6, a + 0.22), Q(9.6, m + 0.13), Q(14.4, a + t + 0.2), Q(14.4, a + t + 0.06),
+      Q(11.8, m + 0.06), Q(14.4, a + t - 0.04), Q(14.4, a + t - 0.17), Q(9.6, m - 0.13)]);
+    s += poly([Q(5.2, a + 0.1), Q(5.2, a + 0.19), Q(9.6, m + 0.12), Q(14.2, a + t + 0.19), Q(14.2, a + t + 0.12), Q(9.6, m + 0.05)]);
+  }
+  var lug = '';
+  for (var j = 0; j < 5; j++) lug += '<circle cx="' + f(3.1 * Math.sin(j / 5 * TAU)) + '" cy="' + f(-3.1 * Math.cos(j / 5 * TAU)) + '" r=".45" fill="#23272C"/>';
+  return '<circle r="15.6" fill="#141619"/><circle r="15" fill="none" stroke="#8F979F" stroke-width="1.1"/><circle r="14.3" fill="#1C1F23"/>' +
+    '<path d="' + g + '" fill="#555C65"/><path d="' + s + '" fill="#C3C9D0"/>' +
+    '<circle r="4.9" fill="#555C65" stroke="#2A2E33" stroke-width=".5"/>' + lug + '<circle r="1.8" fill="#C9CFD6"/><circle r=".8" fill="#6F7884"/>';
 })();
 
 
@@ -880,7 +901,7 @@ class GaragePanel extends HTMLElement {
     var chipHtml = chips.map(function (i) {
       return '<button class="ichip" data-act="item" data-n="' + i.n + '"><span class="nb ' + i.status + '">' + i.n + '</span>' + esc(i.short) + '</button>';
     }).join('');
-    var pic = this._img ? '<img src="' + this._img + '" alt="' + esc(v.name) + '">' : '<div class="noimg">' + I.truck + '</div>';
+    var pic = this._img ? '<img src="' + this._img + '" alt="' + esc(v.name) + '">' : '<div class="noimg">' + this._glyph() + '</div>';
     return '<section class="card hero"><div class="garage">' + pic + spots + pills + '</div><div class="herobody">' +
       '<div class="bignum">' + big + '</div>' +
       (chipHtml ? '<div class="chips">' + chipHtml + '</div>' : '') +
@@ -892,7 +913,7 @@ class GaragePanel extends HTMLElement {
   /* ------------------------------------------------------------------ hours (jet ski)
      No dongle and no road: the hero is the picture and the hour meter, typed off the gauge. */
   _hhero(v) {
-    var pic = this._img ? '<img src="' + this._img + '" alt="' + esc(v.name) + '">' : '<div class="noimg">' + I.truck + '</div>';
+    var pic = this._img ? '<img src="' + this._img + '" alt="' + esc(v.name) + '">' : '<div class="noimg">' + this._glyph() + '</div>';
     var h = v.odometer;
     return '<section class="card hero hhero"><div class="garage">' + pic + '</div><div class="herobody">' +
       '<div class="hmeter"><span class="eyebrow">Hour meter</span><b>' + (h == null ? '—' : esc(du(h)) + '<small>h</small>') + '</b>' +
@@ -1099,7 +1120,7 @@ class GaragePanel extends HTMLElement {
     }
     return '<section class="card roadcard">' + head + '<div class="road" style="height:' + Math.round(62 + tall * 32 + seps * 9 + 8) + 'px">' + stacks +
       '<div class="lane' + (blind ? ' blind' : '') + '"><i style="width:' + odoP.toFixed(1) + '%"></i></div>' +
-      '<span class="now" style="left:' + odoP.toFixed(1) + '%" role="img" aria-label="Now">' + I.truck + '</span>' + ticks + '</div>' + stop + '</section>';
+      '<span class="now" style="left:' + odoP.toFixed(1) + '%" role="img" aria-label="Now">' + this._glyph() + '</span>' + ticks + '</div>' + stop + '</section>';
   }
 
   _list(v) {
@@ -1162,7 +1183,7 @@ class GaragePanel extends HTMLElement {
   _tireSvg(psi, placard, w, street) {
     var f = function (n) { return Math.round(n * 10) / 10; };
     var CX = 38, R = 29, G = 66, TAU = Math.PI * 2, on = psi != null && placard;
-    var d = on ? Math.max(0, Math.min(1, (placard - psi) / (placard * 0.5))) : 0, cy = 37 + 10 * d;
+    var d = on ? Math.max(0, Math.min(1, (placard - psi) / (placard * 0.5))) : 0, cy = 37 + (street ? 5 : 10) * d;
     var pt = function (a, r) {
       var down = Math.max(0, -Math.cos(a));
       return f(CX + r * Math.sin(a) * (1 + 0.24 * d * down)) + ' ' + f(Math.min(cy - r * Math.cos(a), G));
@@ -1178,11 +1199,11 @@ class GaragePanel extends HTMLElement {
       var a0 = i * s + 0.1 * s, a1 = i * s + 0.62 * s, r0 = R - gr - 0.7, r1 = R - gr - (i % 2 ? 2.4 : 4.2);
       sh += 'M' + pt(a0, r0) + ' L' + pt(a1, r0) + ' L' + pt(a1, r1) + ' L' + pt(a0, r1) + ' Z ';
     }
-    for (i = 0; i < 48; i++) ring.push(pt(i / 48 * TAU, R - gr - 5.6));
+    for (i = 0; i < 48; i++) ring.push(pt(i / 48 * TAU, R - gr - (street ? 2.4 : 5.6)));
     return svg + '<path d="' + body + '" fill="var(--tire)" stroke="var(--tire)" stroke-width=".8" stroke-linejoin="round"/>' +
       (sh ? '<path d="' + sh + '" fill="var(--tireline)"/>' : '') +
       '<path d="M' + ring.join(' L') + ' Z" fill="none" stroke="var(--tireline)" stroke-width="1"/>' +
-      '<g transform="translate(38 ' + f(cy) + ')">' + TRD_WHEEL + '</g></svg>';
+      '<g transform="translate(38 ' + f(cy) + ')' + (street ? ' scale(1.3)' : '') + '">' + (street ? CAR_WHEEL : TRD_WHEEL) + '</g></svg>';
   }
 
   _tireState(t, p) {
@@ -1204,6 +1225,11 @@ class GaragePanel extends HTMLElement {
   /* A tile per corner, laid out like the truck: the wheel bleeds off the outside edge and
      stands on the tile floor, sagging away from the dashed line where a tire at the placard
      tops out. The rubber stays rubber; the tile and the number carry the warning. */
+  /* What to call it in a sentence: the Kona is a car, and the copy was written for the Tacoma. */
+  _noun(cap) { var c = this._data && this._data.settings && this._data.settings.tires, n = c && c.body === 'car' ? 'car' : 'truck'; return cap ? n[0].toUpperCase() + n.slice(1) : n; }
+
+  _glyph() { var c = this._data && this._data.settings && this._data.settings.tires; return c && c.body === 'car' ? I.car : I.truck; }
+
   _tiresCard(v) {
     var c = this._data.settings && this._data.settings.tires;
     var t = v.tires;
@@ -1262,7 +1288,7 @@ class GaragePanel extends HTMLElement {
   _tireChart(t, p) {
     var days = t.days || [];
     var pts = days.filter(function (d) { return d.cold && d.cold[p] != null; });
-    if (!pts.length) return '<div class="tchart"><div class="hatchbox" style="height:120px"></div><div class="mini" style="margin-top:6px">No cold readings yet. The first one comes after the truck has sat 3 hours.</div></div>';
+    if (!pts.length) return '<div class="tchart"><div class="hatchbox" style="height:120px"></div><div class="mini" style="margin-top:6px">No cold readings yet. The first one comes after the ' + this._noun() + ' has sat 3 hours.</div></div>';
     var W = 350, H = 196, top = 14, bot = 168, x0 = 16, x1 = 334;
     var end = pd(today()), start = new Date(end.getTime() - 29 * 86400000);
     var vals = [];
@@ -1466,7 +1492,7 @@ class GaragePanel extends HTMLElement {
       var truck = oc ? (oc.unit === 'km' ? oc.v * 0.621371 : oc.v) : null;
       var ob = function (mi, col) { return '<span style="display:block;position:relative;height:10px;border-radius:5px;background:var(--track);overflow:hidden">' + (mi == null ? '<i class="hatchbox" style="position:absolute;inset:0;height:auto;border-radius:5px"></i>' :
         '<i style="position:absolute;left:0;top:0;bottom:0;width:' + Math.max(2, Math.min(100, mi / iv * 100)).toFixed(0) + '%;border-radius:5px;background:' + col + '"></i>') + '</span>'; };
-      var agree = truck == null ? 'truck not reporting' : Math.abs(truck - since) <= 150 ? 'log · truck agree' : 'off by ' + fmt(Math.abs(truck - since)) + ' mi';
+      var agree = truck == null ? this._noun() + ' not reporting' : Math.abs(truck - since) <= 150 ? 'log · ' + this._noun() + ' agree' : 'off by ' + fmt(Math.abs(truck - since)) + ' mi';
       return '<div class="tl">' + I.drop + 'Oil</div><div class="num"' + (ost.remaining < 0 ? ' style="color:var(--over)"' : '') + '>' + fmt(Math.abs(ost.remaining)) + '<small>' + (ost.remaining < 0 ? 'mi over' : 'mi left') + '</small></div><div class="gfx" style="display:flex;flex-direction:column;gap:6px">' +
         ob(since, 'var(--cav)') + ob(truck, 'color-mix(in srgb,var(--cav) 35%,var(--track))') + '<div class="mini">' + esc(agree) + '</div></div>';
     }
@@ -1933,7 +1959,7 @@ class GaragePanel extends HTMLElement {
           bands: [{ a: 13.5, b: 14.8, fill: 'color-mix(in srgb,var(--ok) 16%,transparent)', label: 'charging', lc: 'var(--ok)' }],
           aria: 'Voltage through the last drive', fmt: function (tm, x) { return self._tlabel(tm, 1) + ' · ' + x.toFixed(2) + ' V'; } });
       }
-    } else if (!rest.length) html += this._nodata('The first reading comes when the truck has been parked a while.');
+    } else if (!rest.length) html += this._nodata('The first reading comes when the ' + this._noun() + ' has been parked a while.');
     else {
       var t0 = Math.min(rest[0][0], Date.now() - 7 * 86400000), t1 = Date.now();
       var dd = (t1 - t0) / 86400000;
@@ -2186,12 +2212,12 @@ class GaragePanel extends HTMLElement {
       return '<div class="obar"><div class="ol"><span>' + esc(label) + '</span><span>' + (mi == null ? '—' : fmt(mi) + ' mi') + '</span></div><div class="tr">' +
         (mi == null ? '<i class="hatchbox" style="width:100%;height:100%;border-radius:8px"></i>' : '<i style="width:' + Math.max(2, Math.min(100, mi / (iv || 5000) * 100)).toFixed(1) + '%;background:' + col + '"></i>') + '</div></div>';
     };
-    html += '<div class="obars">' + bar('Garage log', since, 'var(--cav)') + bar('Truck’s reminder', truck, 'color-mix(in srgb,var(--cav) 32%,var(--track))') +
+    html += '<div class="obars">' + bar('Garage log', since, 'var(--cav)') + bar(this._noun(true) + '’s reminder', truck, 'color-mix(in srgb,var(--cav) 32%,var(--track))') +
       '<div class="ol mini" style="display:flex;justify-content:space-between"><span>' + esc(st && st.last_date ? dmonth(st.last_date) + ' · ' + fmt(st.last_odometer) : '') + '</span><span>' + (iv ? fmt(iv) : '') + '</span></div></div>';
     if (since != null && truck != null) {
       var diff = Math.round(Math.abs(since - truck));
       html += diff <= 150 ? '<div class="okchip">' + I.check + 'They agree</div>' : '<div class="okchip soon">Off by ' + fmt(diff) + ' mi</div>';
-    } else if (truck == null) html += '<div class="mini">The truck’s reminder has not reached Home Assistant yet.</div>';
+    } else if (truck == null) html += '<div class="mini">The ' + this._noun() + '’s reminder has not reached Home Assistant yet.</div>';
     /* Miles between changes, from the log. */
     var hist = ((st && st.history) || []).filter(function (e) { return e.odometer != null; });
     var bars = [];
