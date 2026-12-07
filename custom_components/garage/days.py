@@ -28,12 +28,18 @@ import json
 from pathlib import Path
 from typing import Any
 
-VERSION = 2
+VERSION = 3
 KM = 0.621371
 GAL = 3.785411784
 GAP_S = 180            # silence between two ignition-on readings longer than this ends a run
 MIN_DRIVE_MI = 0.2     # a run that covered less than this was a start, not a drive
 EDGE = 8               # fuel readings averaged at each end of a drive: the tank sloshes
+# Fuel from the mass airflow sensor (PID 0110, g/s): grams of air / stoichiometric ratio
+# (14.7, closed loop) / grams per US gallon of gasoline (~2,800). An estimate, drawn with ≈,
+# but it measures every drive, where the cluster's tank sender moves in 0.5 L steps.
+AFR = 14.7
+G_PER_GAL = 2800.0
+MAF_GAP_S = 30         # two MAF readings further apart than this are not integrated across
 
 
 def _rows(p: Path):
@@ -61,6 +67,7 @@ def summarize(rows) -> dict[str, Any] | None:
     fuel: list[tuple[float, float]] = []
     cool: list[float] = []
     volt: list[float] = []
+    maf: list[tuple[float, float]] = []
     last = first = None
     for t, name, v in rows:
         last = t if last is None or t > last else last
@@ -75,11 +82,23 @@ def summarize(rows) -> dict[str, Any] | None:
             cool.append(v)
         elif name == "batt_voltage" and 6 < v < 17:
             volt.append(v)
+        elif name == "MAF" and 0 <= v < 700:
+            maf.append((t, v))
     if last is None:
         return None
     odo.sort()
     run_t.sort()
     fuel.sort()
+    maf.sort()
+    # Odometers do not run backwards. The ECU's PID 01A6 steps back 0.1-0.4 km now and then,
+    # and a card page copied twice (before v0.23.0) spliced in a stretch from minutes earlier:
+    # keep the highest reading so far, so neither shows up as negative or doubled miles.
+    mono, top = [], None
+    for t, v in odo:
+        if top is None or v >= top:
+            top = v
+            mono.append((t, v))
+    odo = mono
 
     # Ignition-on spans: the odometer is only read with the ignition on. A run ends at a
     # silence, or where the engine's own run timer goes back to zero (a restart).
@@ -102,6 +121,13 @@ def summarize(rows) -> dict[str, Any] | None:
     def fuel_in(a, b):
         return [v for t, v in fuel if a <= t <= b]
 
+    def maf_gal(a, b):
+        pts = [(t, v) for t, v in maf if a <= t <= b]
+        if len(pts) < 2:
+            return None
+        grams = sum((t1 - t0) * (v0 + v1) / 2 for (t0, v0), (t1, v1) in zip(pts, pts[1:]) if t1 - t0 <= MAF_GAP_S)
+        return grams / AFR / G_PER_GAL
+
     drives = []
     for a, b in spans:
         o = odo_in(a, b)
@@ -112,8 +138,10 @@ def summarize(rows) -> dict[str, Any] | None:
         gal = None
         if len(f) >= 2 * EDGE:
             gal = max(0.0, _median(f[:EDGE]) - _median(f[-EDGE:])) / GAL
+        gm = maf_gal(a, b)
         drives.append({"a": round(a), "b": round(b), "mi": round(mi, 1),
-                       "gal": None if gal is None else round(gal, 2)})
+                       "gal": None if gal is None else round(gal, 2),
+                       "gal_maf": None if gm is None else round(gm, 3)})
 
     mi = sum(d["mi"] for d in drives)
     # Miles also move between runs the card split (a restart mid-trip); the odometer's own
@@ -125,11 +153,15 @@ def summarize(rows) -> dict[str, Any] | None:
     gal = sum(have) if have else (0.0 if not drives else None)
     measured_mi = sum(d["mi"] for d in drives if d["gal"] is not None)
     mpg = measured_mi / gal if gal and gal > 0.3 and measured_mi > 5 else None
+    maf_d = [d for d in drives if d["gal_maf"] is not None]
+    gal_maf = sum(d["gal_maf"] for d in maf_d) if maf_d else None
+    mi_maf = sum(d["mi"] for d in maf_d)
     return {
         "d": None, "mi": round(mi, 1), "drive_s": int(sum(d["b"] - d["a"] for d in drives)),
         "starts": len(spans), "drives": drives,
         "gal": None if gal is None else round(gal, 1),
         "mpg": None if mpg is None else round(mpg, 1),
+        "gal_maf": None if gal_maf is None else round(gal_maf, 3), "mi_maf": round(mi_maf, 1),
         "cool_max_f": round(max(cool) * 9 / 5 + 32) if cool else None,
         "volt_min": round(min(volt), 2) if volt else None,
         "volt_max": round(max(volt), 2) if volt else None,
@@ -159,6 +191,17 @@ def day(root: Path, d: str) -> dict[str, Any] | None:
     tmp.write_text(json.dumps(s, separators=(",", ":")), encoding="utf-8")
     tmp.replace(dst)
     return s
+
+
+def maf_economy(summaries: list[dict[str, Any]], min_mi: float = 50.0) -> dict[str, Any] | None:
+    """Miles per gallon over the given days' drives that had airflow readings: None until
+    they add up to `min_mi` (a short sample is a guess)."""
+    mi = sum(s.get("mi_maf") or 0 for s in summaries if s.get("gal_maf") is not None)
+    gal = sum(s.get("gal_maf") or 0 for s in summaries if s.get("gal_maf") is not None)
+    if mi < min_mi or gal <= 0:
+        return None
+    return {"mpg": round(mi / gal, 1), "mi": round(mi), "gal": round(gal, 1),
+            "days": sum(1 for s in summaries if s.get("gal_maf") is not None)}
 
 
 def recent(root: Path, today: str, n: int) -> list[dict[str, Any]]:

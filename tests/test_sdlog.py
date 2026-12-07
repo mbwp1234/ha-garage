@@ -160,3 +160,30 @@ def test_the_card_covers_the_time_before_the_recorder_begins():
     assert "self._sdFill(out, t0, ids)" in JS
     assert "if (t0 != null && first - t0 > 3600000) g.unshift([t0, first]);" in JS
     assert "if (!out[id].length) delete out[id];" in JS                   # nothing either side stays absent
+
+
+def test_a_page_copied_twice_a_second_late_is_dropped():
+    first = [(100.0 + 2 * i, "ODOMETER", 1000.0 + i * 0.1) for i in range(20)]
+    copy = [(t + 1.0, n, v) for t, n, v in first]
+    kept = sd.dedupe_rows(first + copy + [(200.0, "batt_voltage", 12.4)])
+    assert [r[0] for r in kept if r[1] == "ODOMETER"] == [t for t, _, _ in first]
+    assert len(kept) == 21
+
+
+def test_a_real_change_inside_the_window_is_kept():
+    kept = sd.dedupe_rows([(0.0, "FUEL_L", 50.0), (1.0, "FUEL_L", 49.5), (2.0, "FUEL_L", 50.0)])
+    assert len(kept) == 3
+
+
+def test_dedupe_day_rewrites_sorted_once(tmp_path):
+    (tmp_path / "sdlog").mkdir()
+    p = tmp_path / "sdlog" / "2026-12-05.jsonl"
+    p.write_text("[5,\"A\",1]\n[1,\"A\",1]\n[1.5,\"A\",1]\n")
+    assert sd.dedupe_day(tmp_path, "2026-12-05") == 1
+    assert [json.loads(l)[0] for l in p.read_text().splitlines()] == [1, 5]
+    assert sd.dedupe_day(tmp_path, "2026-12-05") == 0
+
+
+def test_the_pull_dedupes_the_days_it_touched():
+    assert "touched |= gsdlog.days_of(rows, tz)" in INIT
+    assert "gsdlog.dedupe_day, root, d" in INIT

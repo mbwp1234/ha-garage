@@ -111,13 +111,36 @@ def on_battery_sleep(state: dict[str, Any], volts: float, at: str) -> None:
     sample = {"at": at, "v": round(volts, 2)}
     # Since v0.17.1 the dongle wakes every hour while parked, so it goes quiet many times per
     # parked spell. One spell is one sample: each later sleep replaces it with a more settled
-    # reading. A charging reading (on_battery_reading) opens the next spell.
+    # reading. A charging reading (on_battery_reading) opens the next spell. `off` is the
+    # spell's first sleep (about when the engine stopped): a sample under SETTLED_S after it
+    # is still surface charge.
     if state.get("rest_open") and rest:
+        sample["off"] = rest[-1].get("off") or rest[-1]["at"]
         rest[-1] = sample
     else:
+        sample["off"] = at
         rest.append(sample)
     state["rest_open"] = True
     state["rest"] = rest[-MAX_REST:]
+
+
+SETTLED_S = 2 * 3600       # surface charge is gone a couple of hours after the engine stops
+
+
+def settled(r: dict[str, Any]) -> bool:
+    """A rest sample taken long enough after shutdown to be the battery, not surface charge.
+    Samples before v0.23.0 carry no `off` and are taken as they are."""
+    a, o = _ts(r.get("at")), _ts(r.get("off"))
+    return o is None or a is None or a - o >= SETTLED_S
+
+
+def rest_now(state: dict[str, Any]) -> dict[str, Any] | None:
+    """The newest settled sample, else the newest at all (labelled by `settled`)."""
+    rest = state.get("rest") or []
+    for r in reversed(rest):
+        if settled(r):
+            return r
+    return rest[-1] if rest else None
 
 
 def on_battery_reading(state: dict[str, Any], volts: float) -> bool:

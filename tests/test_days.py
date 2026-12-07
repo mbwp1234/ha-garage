@@ -80,3 +80,28 @@ def test_fuel_dates_are_local_and_zeros_are_not_levels():
     assert "filter(function (r) { return r[1] !== 0; })" in JS
     # the old sum of every dip is gone
     assert "if (i && p[1] < run[i - 1][1]) drop +=" not in JS
+
+
+def test_an_odometer_step_back_is_not_negative_or_doubled_miles():
+    rows = drive(T0, 1200, 1000, 1032.2, 60, 57)
+    # a splice from earlier: the odometer reads 13 km back for a minute, then resumes
+    rows += [[T0 + 600 + i, "ODOMETER", 1003.0] for i in range(0, 60, 5)]
+    s = dy.summarize(rows)
+    assert abs(s["mi"] - 20.0) < 0.2
+
+
+def test_airflow_measures_the_fuel_of_each_drive():
+    rows = drive(T0, 1200, 1000, 1032.2, 60, 60)                   # 20 mi, tank gauge flat
+    rows += [[T0 + i, "MAF", 20.0] for i in range(0, 1201, 2)]     # 20 g/s for 20 min = 24 kg air
+    s = dy.summarize(rows)
+    gal = 24000 / dy.AFR / dy.G_PER_GAL
+    assert abs(s["drives"][0]["gal_maf"] - gal) < 0.02 and abs(s["gal_maf"] - gal) < 0.02
+    assert s["mi_maf"] == 20.0
+    e = dy.maf_economy([s, dict(s)], min_mi=30)
+    assert abs(e["mpg"] - round(40 / (2 * gal), 1)) < 0.11
+    assert dy.maf_economy([s], min_mi=50) is None                  # 20 mi is a guess, not a figure
+
+
+def test_no_airflow_is_unknown_not_zero():
+    s = dy.summarize(drive(T0, 1200, 1000, 1032.2, 60, 57))
+    assert s["gal_maf"] is None and s["drives"][0]["gal_maf"] is None

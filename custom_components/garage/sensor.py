@@ -18,6 +18,8 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import DistanceConverter
 
+from . import stats as gstats
+from . import tires as gtires
 from .const import DOMAIN, MAX_ODO_JUMP, SIGNAL_UPDATED
 
 def _hours(rt) -> bool:
@@ -43,6 +45,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
         ents += [FuelLevelSensor(rt), EconomySensor(rt), RangeSensor(rt)]
     if rt.battery_entity:
         ents.append(BatteryRestSensor(rt))
+    if (rt.tire_cfg or {}).get("placard") or (rt.tire_cfg or {}).get("poll") or (rt.tire_cfg or {}).get("psi"):
+        ents += [TireSensor(rt, p) for p in gtires.POS]
     add(ents)
 
 
@@ -127,8 +131,8 @@ class OdometerSensor(_Base, RestoreSensor):
             return False
         cur = self.rt.odometer
         if cur is not None:
-            if value < cur - 1:              # odometers do not run backwards; a glitch frame
-                return False
+            if value < cur:                  # odometers do not run backwards: the ECU steps back
+                return False                 # 0.1-0.4 km now and then; keep the highest so far
             if value - cur > MAX_ODO_JUMP:   # hold a big jump until it repeats
                 if self._pending is not None and abs(value - self._pending) < 50:
                     self._pending_hits += 1
@@ -282,8 +286,10 @@ class EconomySensor(_Base):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         refs = self.rt.stats.get("refuels") or []
-        return {"segments": self.rt.economy()["segments"], "fill_ups": len(refs),
-                "last_fill_up": refs[-1] if refs else None}
+        e = self.rt.economy()
+        return {"basis": e.get("mpg_basis"), "segments": e["segments"], "fill_ups": len(refs),
+                "last_fill_up": refs[-1] if refs else None, "airflow": self.rt.maf_mpg,
+                "gauge_mpg": e.get("gauge_mpg")}
 
 
 class RangeSensor(_Base):
@@ -307,7 +313,9 @@ class RangeSensor(_Base):
 
 
 class BatteryRestSensor(_Base):
-    """The battery a few minutes after shutdown, once per drive: the trend is the point."""
+    """The battery once it has rested: the last reading before the next start, from a parked
+    spell of at least two hours (stats.SETTLED_S) when there is one, since a reading minutes
+    after a drive is surface charge. The trend is the point."""
 
     _attr_name = "Battery at rest"
     _attr_icon = "mdi:car-battery"
@@ -321,11 +329,47 @@ class BatteryRestSensor(_Base):
 
     @property
     def native_value(self):
-        rest = self.rt.stats.get("rest") or []
-        return rest[-1]["v"] if rest else None
+        r = gstats.rest_now(self.rt.stats)
+        return r["v"] if r else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         rest = self.rt.stats.get("rest") or []
-        return {"as_of": rest[-1]["at"] if rest else None, "samples": len(rest),
-                "recent": [r["v"] for r in rest[-14:]]}
+        r = gstats.rest_now(self.rt.stats)
+        return {"as_of": r["at"] if r else None, "engine_off": r.get("off") if r else None,
+                "settled": gstats.settled(r) if r else None, "samples": len(rest),
+                "recent": [x["v"] for x in rest[-14:]]}
+
+
+TIRE_NAMES = {"fl": "front left", "fr": "front right", "rl": "rear left", "rr": "rear right"}
+
+
+class TireSensor(_Base):
+    """One tire's pressure: the newest cold reading (what the placard is written for), else the
+    start of the latest drive, marked `cold: false`. Unknown, never 0, until it has been heard."""
+
+    _attr_device_class = SensorDeviceClass.PRESSURE
+    _attr_native_unit_of_measurement = "psi"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 1
+    _attr_icon = "mdi:car-tire-alert"
+
+    def __init__(self, rt, pos: str) -> None:
+        super().__init__(rt, f"tire_{pos}")
+        self.pos = pos
+        self._attr_name = f"Tire {TIRE_NAMES[pos]}"
+
+    def _now(self):
+        return (self.rt.tire_summary().get("now") or {}).get(self.pos)
+
+    @property
+    def native_value(self):
+        r = self._now()
+        return r["psi"] if r else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        t = self.rt.tire_summary()
+        r = self._now() or {}
+        return {"cold": r.get("cold"), "date": r.get("d"), "placard": t.get("placard"),
+                "low": self.pos in (t.get("low") or []), "warm": (t.get("warm") or {}).get(self.pos)}
