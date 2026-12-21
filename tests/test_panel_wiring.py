@@ -225,3 +225,19 @@ def test_a_car_is_not_drawn_as_the_truck():
     # sentences a car can reach name a car
     for s in ("after the truck has", "when the truck has", "'truck not reporting'", "'Truck’s reminder'", "The truck’s reminder"):
         assert s not in JS, s
+
+
+def test_day_fuel_prefers_airflow_over_the_gauge():
+    # 2026-12: the gauge-difference day mpg read 10-46 on identical commutes.
+    assert "function dayGal(d)" in JS and "function dayMpg(d)" in JS
+    assert "day.mpg.toFixed" not in JS and "day.gal.toFixed" not in JS
+    assert "return a + x.gal;" not in JS          # weekly use goes through dayGal too
+    # run the helpers on a real day's numbers
+    import subprocess
+    src = JS[JS.index("function dayGal(d)"):JS.index("return d ? d.mpg : null;\n}") + len("return d ? d.mpg : null;\n}")]
+    out = subprocess.run(["node", "-e", src + """
+      var maf = {gal: 0.7, mpg: 42.0, gal_maf: 1.533, mi_maf: 27.7};
+      var old = {gal: 2.0, mpg: 16.5, gal_maf: null, mi_maf: 0};
+      console.log(JSON.stringify([dayGal(maf), +dayMpg(maf).toFixed(1), dayGal(old), dayMpg(old)]));"""],
+        capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [1.533, 18.1, 2.0, 16.5]

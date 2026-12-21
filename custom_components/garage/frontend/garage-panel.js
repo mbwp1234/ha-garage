@@ -11,7 +11,16 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.24.0';
+var VERSION = '0.24.1';
+
+// A day's fuel: the airflow (MAF) figure when the dongle has it. The gauge figure is a
+// difference of two tank readings that slosh by a litre or two, which over a 14-mile day
+// produced 10 to 46 mpg; the airflow sum is what the economy tile already trusts.
+function dayGal(d) { return d && d.gal_maf != null ? d.gal_maf : (d ? d.gal : null); }
+function dayMpg(d) {
+  if (d && d.gal_maf != null) return d.gal_maf > 0.1 && d.mi_maf > 5 ? d.mi_maf / d.gal_maf : null;
+  return d ? d.mpg : null;
+}
 var TAG = 'garage-panel-' + VERSION.replace(/\./g, '-');
 if (customElements.get(TAG)) return;
 
@@ -1894,8 +1903,8 @@ class GaragePanel extends HTMLElement {
            Without them, each run's settled start less its settled end: summing every dip
            counts the tank sloshing as fuel, and once counted 174 gallons in a week. */
         var dd = this._days(s, 60);
-        var inWin = (dd || []).filter(function (x) { return pd(x.d).getTime() >= t0 && x.gal != null && dwhole(x) && x.d !== today(); });
-        if (inWin.length >= 2) used = inWin.reduce(function (a, x) { return a + x.gal; }, 0) / inWin.length * 7;
+        var inWin = (dd || []).filter(function (x) { return pd(x.d).getTime() >= t0 && dayGal(x) != null && dwhole(x) && x.d !== today(); });
+        if (inWin.length >= 2) used = inWin.reduce(function (a, x) { return a + dayGal(x); }, 0) / inWin.length * 7;
         else if (dd === null) used = null;
         else {
           var drop = 0, first = null;
@@ -2307,7 +2316,7 @@ class GaragePanel extends HTMLElement {
       whole ? null : ['Recorded from', hm(day.from * 1000)],
       n ? ['Driving', hdur(day.drive_s)] : null,
       n ? ['Trips', n + (day.starts > n ? ' · ' + day.starts + ' starts' : '')] : ['Trips', whole ? 'Parked all day' : 'None recorded'],
-      day.gal != null && n ? ['Fuel', day.gal.toFixed(1) + ' gal' + (day.mpg ? ' · ' + day.mpg.toFixed(1) + ' mpg' : '')] : null,
+      dayGal(day) != null && n ? ['Fuel', dayGal(day).toFixed(1) + ' gal' + (dayMpg(day) ? ' · ' + dayMpg(day).toFixed(1) + ' mpg' : '')] : null,
       fill.length ? ['Filled up', fill.map(function (f) { return hm(new Date(f.at).getTime()) + ' · ' + ((f.after - f.before) * toG).toFixed(1) + ' gal'; }).join(', ')] : null,
       tc != null ? ['Tires', Math.round(tc) + (tw != null ? ' → ' + Math.round(tw) : '') + ' psi'] : null,
       day.cool_max_f != null && n ? ['Engine peak', day.cool_max_f + '°F'] : null,

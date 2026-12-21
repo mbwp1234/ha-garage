@@ -152,7 +152,8 @@ def test_long_windows_read_one_reading_per_minute(tmp_path):
     assert coarse[-1] == fine[-1]                                           # each minute's last reading
     assert (tmp_path / "sdlog" / "min" / "2026-12-03.json").is_file()
     sd.append_rows(tmp_path, [[t + 900, "LV_V", 12.0]], UTC)               # the day grew: rebuilt
-    import os; os.utime(tmp_path / "sdlog" / "2026-12-03.jsonl", (t + 10**6, t + 10**6))
+    import os, time; later = time.time() + 3600                          # newer than the cache, whenever this runs
+    os.utime(tmp_path / "sdlog" / "2026-12-03.jsonl", (later, later))
     assert sd.read_window(tmp_path, {"LV_V"}, t - 3 * 86400, t + 3600, UTC)["LV_V"][-1] == [t + 900, 12.0]
 
 
