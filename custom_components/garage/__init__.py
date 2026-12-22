@@ -63,6 +63,7 @@ from . import tires as gtires
 from . import tirepoll as gtirepoll
 from . import sdlog as gsdlog
 from . import days as gdays
+from . import motion as gmotion
 from . import dongle as gdongle
 from .store import RECEIPT_TYPES, GarageError, GarageStore, NotFound, StoreConfig
 
@@ -549,6 +550,7 @@ async def _async_register_globals(hass: HomeAssistant) -> None:
         websocket_api.async_register_command(hass, ws_tire_repaired)
         websocket_api.async_register_command(hass, ws_sdlog)
         websocket_api.async_register_command(hass, ws_days)
+        websocket_api.async_register_command(hass, ws_motion)
         hass.http.register_view(GarageImageView())
         hass.http.register_view(GarageRecordView())
         hass.http.register_view(GarageReceiptView())
@@ -1203,3 +1205,39 @@ async def ws_days(hass, connection, msg):
         if t:
             d["tires"] = {"cold": t.get("cold") or {}, "warm": t.get("warm") or {}}
     connection.send_result(msg["id"], {"days": out, "today": today})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "garage/motion", vol.Optional("entry_id"): str,
+                                  vol.Optional("days", default=14): vol.All(vol.Coerce(int), vol.Range(min=1, max=120))})
+@websocket_api.async_response
+async def ws_motion(hass, connection, msg):
+    """How the drives were driven (motion.py): the vehicle's last N card days with each drive's
+    smoothness, launches, bumps and coffee verdict, its 30-day records, and a board of every
+    vehicle that has a card (30-day smoothness, best 0-60, coffee streak). A vehicle with no
+    card is left off the board, never ranked as zero."""
+    try:
+        rt = _rt(hass, msg.get("entry_id"))
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "not_found", str(err))
+        return
+    today = dt_util.now().date().isoformat()
+
+    def build():
+        out = {"today": today, "days": [], "records": None, "board": []}
+        if rt.sdlog:
+            out["days"] = gmotion.recent(rt.store.root, today, msg["days"])
+            out["records"] = gmotion.records(gmotion.recent(rt.store.root, today, 30))
+        for other in runtimes(hass).values():
+            if not other.sdlog:
+                continue
+            r = gmotion.records(gmotion.recent(other.store.root, today, 30))
+            if not r["drives"]:
+                continue
+            out["board"].append({"name": other.name, "entry_id": other.entry_id,
+                                 "smooth": r["smooth"], "mi": r["mi"], "drives": r["drives"],
+                                 "launch60": r["launch"]["60"], "launch30": r["launch"]["30"],
+                                 "coffee": r["coffee"]["streak"]})
+        out["board"].sort(key=lambda b: -(b["smooth"] or 0))
+        return out
+
+    connection.send_result(msg["id"], await hass.async_add_executor_job(build))
