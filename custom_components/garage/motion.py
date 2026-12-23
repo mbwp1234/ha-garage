@@ -8,7 +8,7 @@ the Tacoma's drives of 2026-12-22):
   IMU_BUMP    g, one row per bump the dongle's motion sensor felt (rule `garage_bump`, written by
               tools/wican-bump-log.py); the value is missing/non-numeric when the sensor's live
               data was off, so a bump with no strength still counts as a bump
-  IMU_MOTION  "active"/"stationary" (rule `garage_motion`): its presence on a day is the proof
+  IMU_MOTION  a constant 1 each time the car starts or stops moving (rule `garage_motion`): its presence on a day is the proof
               that bump logging was on, so a day without it says "not recorded", never "smooth"
 
 Acceleration and braking are the change in SPEED between two readings ~2 s apart. That
@@ -34,6 +34,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 VERSION = 1
 KM = 0.621371
@@ -215,10 +216,15 @@ def day(root: Path, d: str) -> dict[str, Any] | None:
     if s is None:
         return None
     s["d"] = d
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dst.with_suffix(".tmp")
-    tmp.write_text(json.dumps(s, separators=(",", ":")), encoding="utf-8")
-    tmp.replace(dst)
+    # The cache is a convenience: two screens asking at once, or a share that will not take the
+    # write, must not cost the answer.
+    tmp = dst.with_suffix(f".{uuid4().hex}.tmp")
+    try:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(json.dumps(s, separators=(",", ":")), encoding="utf-8")
+        tmp.replace(dst)
+    except OSError:
+        pass
     return s
 
 

@@ -60,6 +60,16 @@ def fixture(folder: Path, odometer: float | None, schedule_id: str, states: dict
     vehicle["tires"] = _tires_fixture(stats, settings, TIRES_DEMO)
     # The card's day summaries, as garage/days answers (read from the folder's sdlog copy).
     vehicle["_days"] = _load("days").recent(folder, today.isoformat(), 90) if (folder / "sdlog").is_dir() else []
+    # garage/motion, for this vehicle and (on the board) any sibling folder with a card copy.
+    _mo = _load("motion")
+    def _rec(f): return _mo.records(_mo.recent(f, today.isoformat(), 30))
+    _board = []
+    for f in sorted(x for x in folder.parent.iterdir() if (x / "sdlog").is_dir()):
+        r = _rec(f)
+        if r["drives"]:
+            _board.append({"name": f.name.title(), "entry_id": "dev" if f == folder else f.name, "smooth": r["smooth"], "coffee": r["coffee"]["streak"]})
+    vehicle["_motion"] = {"days": _mo.recent(folder, today.isoformat(), 60), "records": _rec(folder),
+                          "board": sorted(_board, key=lambda b: -b["smooth"])}
     _td = {r.get("d"): r for r in (stats.get("tires") or {}).get("days", [])}
     for _d in vehicle["_days"]:
         if _d["d"] in _td:
@@ -112,7 +122,7 @@ var FIX = __FIX__;
 function st(v, unit, age){ var t = new Date(Date.now() - (age || 0) * 1000).toISOString(); return {state: v == null ? 'unavailable' : String(v), attributes: {unit_of_measurement: unit}, last_updated: t, last_reported: t}; }
 var states = {}; Object.keys(FIX.states).forEach(function(k){ var x = FIX.states[k]; states[k] = st(x[0], x[1], x[2]); });
 var hass = { states: states, themes: {darkMode: __DARK__},
-  callWS: async function(m){ if (m.type === 'garage/get') return FIX; if (m.type === 'garage/days') return {days: FIX.vehicle._days || []}; return {result: {id: 'x'}, vehicle: FIX.vehicle}; },
+  callWS: async function(m){ if (m.type === 'garage/get') return FIX; if (m.type === 'garage/motion') return FIX.vehicle._motion || {days: [], records: null, board: []}; if (m.type === 'garage/days') return {days: FIX.vehicle._days || []}; return {result: {id: 'x'}, vehicle: FIX.vehicle}; },
   callApi: async function(method, path){ if (__LIVE__ && path.indexOf('history/period/') === 0) { var r = await fetch('/api/' + path); return r.json(); } return []; },
   fetchWithAuth: function(u){ return fetch(u.indexOf('night=1') >= 0 ? '/truck-night.png' : '/truck.png'); } };
 var tag = [...document.querySelectorAll('script')].length && Object.keys(window).length;

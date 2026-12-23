@@ -241,3 +241,18 @@ def test_day_fuel_prefers_airflow_over_the_gauge():
       console.log(JSON.stringify([dayGal(maf), +dayMpg(maf).toFixed(1), dayGal(old), dayMpg(old)]));"""],
         capture_output=True, text=True, check=True).stdout
     assert json.loads(out) == [1.533, 18.1, 2.0, 16.5]
+
+
+def test_driving_is_asked_for_drawn_and_refreshed():
+    load = JS.split("  async _load() {")[1].split("\n  }\n")[0]
+    assert "this._loadMotion();" in load
+    body = JS.split("  async _loadMotion() {")[1].split("\n  }\n")[0]
+    assert "type: 'garage/motion'" in body and "this._paintTiles();" in body and "this._renderSheet(true)" in body
+    # the score is not a zero while it loads, nor when there is nothing to score
+    tile = JS.split("if (t.kind === 'driving') {")[1].split("if (t.kind === 'fuel')")[0]
+    assert "mo === undefined" in tile and "mr.smooth == null" in tile
+    day = JS.split("  _daySheet(s) {")[1].split("\n  }\n")[0]
+    assert "z.a < x.b && z.b > x.a" in day and "q.smooth" in day
+    # Left out on purpose: no launch times and no bumps on the page
+    sheet = JS.split("  _ts_driving(t, s) {")[1].split("\n  }\n")[0]
+    assert "launch" not in sheet and "bump" not in sheet
