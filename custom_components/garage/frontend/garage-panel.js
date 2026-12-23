@@ -256,6 +256,16 @@ var CSS = [
 '.it[aria-pressed="true"] .nb{background:var(--cav);border-color:var(--cav);color:#fff}',
 ':host([dark]) .it[aria-pressed="true"] .nb{color:#0A0E18}',
 '.err{color:var(--over);font-weight:600;font-size:13px;padding:0 4px}',
+'.dvmini{display:flex;gap:4px;align-items:flex-end;height:34px}.dvmini i{flex:1;max-width:28px;border-radius:4px;background:var(--cav)}',
+'.dvtop{display:flex;align-items:center;gap:18px}.dvh{font-size:17px;font-weight:650}.dvs{font-size:14px;color:var(--ink2);margin-top:4px}',
+'.dvbars{display:flex;gap:8px;align-items:flex-end;height:112px}',
+'.dvbars button{flex:1;min-width:0;max-width:80px;height:100%;padding:0;border:0;background:none;color:inherit;font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;cursor:pointer}',
+'.dvbars b{font-size:13px;font-weight:650}.dvbars i{width:100%;border-radius:6px;background:var(--cav)}.dvbars .mini{white-space:nowrap}',
+'.dvbox{background:var(--card2);border-radius:20px;padding:16px}.dvbox .eyebrow{margin-bottom:12px}',
+'.dvcof{display:flex;align-items:center;gap:12px}.dvcof>b{font-size:34px;font-weight:300;line-height:1}.dvcof span{font-size:13px;color:var(--ink2)}',
+'.dvdots{display:flex;gap:6px;margin-bottom:6px}.dvdots i{width:12px;height:12px;border-radius:50%;background:var(--ok);box-sizing:border-box}.dvdots .spill{background:none;border:2px solid var(--over)}',
+'.dvrow{display:grid;grid-template-columns:64px 1fr 30px;gap:10px;align-items:center;font-size:14px;font-weight:600}.dvrow+.dvrow{margin-top:12px}.dvrow>span:first-child{overflow-wrap:anywhere}.dvrow b{font-size:16px;font-weight:650;text-align:right}',
+'.dvtrack{height:12px;border-radius:6px;background:var(--track);overflow:hidden}.dvtrack i{display:block;height:100%;border-radius:6px;background:var(--cav);opacity:.5}.dvrow.me .dvtrack i{opacity:1}',
 '.eyebrow{font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3)}',
 '.cuv{display:flex;flex-direction:column;gap:8px}',
 '.visits{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}',
@@ -376,9 +386,13 @@ var I = {
 
 var RANK = { over: 0, soon: 1, nolog: 2, ok: 3 };
 /* Every tile kind: its sheet title and icon. A kind without a _ts_<kind> sheet fails the tests. */
+var DRV_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.4 10.6c5.5-1.6 11.7-1.6 17.2 0M10.6 13.9 8.6 20.2M13.4 13.9l2 6.3"/></svg>';
 var TT = { fuel: ['Fuel', I.fuel], economy: ['Economy', I.gauge], battery: ['Battery', I.batt], codes: ['Engine', I.engine],
   trim: ['Fuel trim', I.trim], pace: ['Pace', I.odo], since_clear: ['Engine', I.flag], coolant: ['Coolant', I.temp],
-  trans: ['Transmission', I.gear], oil: ['Oil', I.drop], parked: ['Parked', I.pin] };
+  trans: ['Transmission', I.gear], oil: ['Oil', I.drop], parked: ['Parked', I.pin],
+  driving: ['Driving', DRV_ICON] };
+/* A drive's bar: 50 is the floor (a rough drive), 100 the full height. */
+function dvh(score, px) { return Math.max(4, Math.round((score - 50) / 50 * px)); }
 var GROUPS = [['over', 'Overdue'], ['soon', 'Soon'], ['nolog', 'No record'], ['ok', 'Good']];
 
 /* Toyota TRD Off-Road 16": six gunmetal spokes, a machined bar and split arrowhead on each,
@@ -696,6 +710,7 @@ class GaragePanel extends HTMLElement {
     this._loadImage();
     this._loadLastKnown();
     this._loadPark();
+    this._loadMotion();
   }
 
   async _loadImage() {
@@ -1380,6 +1395,35 @@ class GaragePanel extends HTMLElement {
     }
   }
 
+  /* How the drives were driven (garage/motion, read from the dongle's card). undefined: still
+     asking; null: it could not be read. Kept per vehicle for two minutes. */
+  _motion() {
+    var v = this._data && this._data.vehicle, c = v && (this._mo || {})[v.entry_id];
+    return c ? c.out : undefined;
+  }
+
+  async _loadMotion() {
+    var v = this._data && this._data.vehicle;
+    var tiles = (this._data && this._data.settings && this._data.settings.tiles) || [];
+    if (!v || !tiles.some(function (t) { return t.kind === 'driving'; })) return;
+    this._mo = this._mo || {};
+    var c = this._mo[v.entry_id];
+    if (c && Date.now() - c.at < 120000) return;
+    c = this._mo[v.entry_id] = { at: Date.now(), out: c && c.out };
+    try { c.out = await this._hass.callWS({ type: 'garage/motion', entry_id: v.entry_id, days: 60 }); }
+    catch (e) { c.out = c.out || null; }          // keep the last good answer over a failed refresh
+    this._paintTiles();
+    var s = this._sheet;
+    if (s && (s.kind === 'tile' || s.kind === 'day')) this._renderSheet(true);
+  }
+
+  /* The last n drives of the 30 days the score covers, oldest first, each with its local day. */
+  _drives30(m, n) {
+    var from = Date.now() / 1000 - 30 * 86400, out = [];
+    ((m && m.days) || []).forEach(function (d) { (d.drives || []).forEach(function (x) { if (x.a >= from) out.push(Object.assign({ d: d.d }, x)); }); });
+    return out.slice(-n);
+  }
+
   _tl(icon, label, r) {
     return '<div class="tl">' + icon + esc(label) + (r && !r.live ? '<span class="age">' + esc(ago(r.at)) + '</span>' : '') + '</div>';
   }
@@ -1389,6 +1433,14 @@ class GaragePanel extends HTMLElement {
     var miss = function (icon, label, cap) { return '<div class="tl" data-miss="' + esc(label) + '">' + icon + esc(label) + '</div><div class="num">—</div><div class="gfx"><div class="hatchbox"></div>' +
       (cap ? '<div class="mini" style="margin-top:6px">' + esc(cap) + '</div>' : '') + '</div>'; };
     var hs = this._hass.states;
+    if (t.kind === 'driving') {
+      var mo = this._motion(), mr = mo && mo.records;
+      if (mo === undefined) return this._tl(DRV_ICON, 'Driving') + '<div class="num">…</div><div class="gfx"></div>';
+      if (!mr || !mr.drives || mr.smooth == null) return miss(DRV_ICON, 'Driving');
+      return this._tl(DRV_ICON, 'Driving') + '<div class="num">' + mr.smooth + '</div><div class="gfx"><div class="dvmini" role="img" aria-label="Last drives">' +
+        this._drives30(mo, 6).map(function (d) { return '<i style="height:' + dvh(d.smooth, 34) + 'px"></i>'; }).join('') + '</div>' +
+        '<div class="mini" style="margin-top:6px">' + mr.drives + (mr.drives === 1 ? ' drive' : ' drives') + '</div></div>';
+    }
     if (t.kind === 'fuel') {
       var e = v.economy || {};
       var r = v.fuel_entity ? this._reading(v.fuel_entity) : null;
@@ -1863,6 +1915,33 @@ class GaragePanel extends HTMLElement {
     return this._sheetHead(hd[0], '<span class="ico">' + hd[1] + '</span>') + (fn ? fn.call(this, t, s) : '');
   }
 
+  /* Smoothness over 30 days, the last drives, the coffee test, and the cars side by side. */
+  _ts_driving(t, s) {
+    this._loadMotion();
+    var v = this._data.vehicle, m = this._motion(), r = m && m.records;
+    if (m === undefined) return this._big('…', '') + this._loading();
+    if (m === null) return this._big('—', '') + this._nodata('The drives could not be read. Try again in a minute.');
+    if (!r || !r.drives || r.smooth == null) return this._big('—', '') + this._nodata('No drives on the dongle’s card in 30 days.');
+    var C = 2 * Math.PI * 48;
+    var h = '<div class="dvtop"><svg width="112" height="112" viewBox="0 0 112 112" role="img" aria-label="Smoothness ' + r.smooth + ' of 100"><circle cx="56" cy="56" r="48" fill="none" stroke="var(--track)" stroke-width="10"/>' +
+      (r.smooth > 0 ? '<circle cx="56" cy="56" r="48" fill="none" stroke="var(--cav)" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + (C * r.smooth / 100).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 56 56)"/>' : '') +
+      '<text x="56" y="68" text-anchor="middle" font-size="36" font-weight="300" letter-spacing="-1.4" fill="var(--ink)">' + r.smooth + '</text></svg>' +
+      '<div><div class="dvh">Smooth</div><div class="dvs">30 days · ' + (r.mi >= 100 ? fmt(r.mi) : r.mi.toFixed(1)) + ' mi</div></div></div>';
+    /* The time tells drives of one day apart; across days the day does. */
+    var last = this._drives30(m, 7), one = last.every(function (x) { return x.d === last[0].d; });
+    h += '<div class="dvbars">' + last.map(function (x, i) {
+      var day = pd(x.d).toLocaleDateString('en-US', { weekday: 'short' });
+      var lab = one ? hm(x.a * 1000).replace(last.length > 5 ? / [AP]M$/ : /$^/, '') : (i && last[i - 1].d === x.d ? '' : day);
+      return '<button data-act="day" data-d="' + esc(x.d) + '" aria-label="' + esc(day + ' ' + hm(x.a * 1000) + ', ' + x.smooth + ' of 100') + '"><b>' + x.smooth + '</b><i style="height:' + dvh(x.smooth, 64) + 'px"></i><span class="mini">' + (lab || '&nbsp;') + '</span></button>';
+    }).join('') + '</div>';
+    /* The number is the streak; the dots are the drives themselves, a spill drawn hollow. */
+    h += '<div class="dvbox dvcof"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--cav)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9Z"/><path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3c0 1.5 1 1.5 1 3M12 3c0 1.5 1 1.5 1 3"/></svg>' +
+      '<b>' + r.coffee.streak + '</b><div><div class="dvdots" role="img" aria-label="Coffee test, last drives">' + this._drives30(m, 10).map(function (x) { return '<i' + (x.coffee ? '' : ' class="spill"') + '></i>'; }).join('') + '</div><span>spill-free in a row</span></div></div>';
+    if (m.board.length > 1) h += '<div class="dvbox"><div class="eyebrow">Board</div>' + m.board.map(function (c) {
+      return '<div class="dvrow' + (c.entry_id === v.entry_id ? ' me' : '') + '"><span>' + esc(c.name) + '</span><span class="dvtrack"><i style="width:' + c.smooth + '%"></i></span><b>' + c.smooth + '</b></div>'; }).join('') + '</div>';
+    return h;
+  }
+
   _ts_fuel(t, s) {
     var v = this._data.vehicle, e = v.economy || {}, tank = v.tank_l;
     var days = +(s.range || 30);
@@ -2322,8 +2401,11 @@ class GaragePanel extends HTMLElement {
       day.cool_max_f != null && n ? ['Engine peak', day.cool_max_f + '°F'] : null,
       day.volt_min != null ? ['Battery', day.volt_min.toFixed(1) + (day.volt_max != null && day.volt_max - day.volt_min >= 0.1 ? '–' + day.volt_max.toFixed(1) : '') + ' V'] : null
     ]);
+    this._loadMotion();
+    var md = (((this._motion() || {}).days || []).find(function (z) { return z.d === s.d; }) || {}).drives || [];
     if (n) html += '<div class="eyebrow">Trips</div>' + this._rows((day.drives || []).map(function (x) {
-      return [hm(x.a * 1000) + ' – ' + hm(x.b * 1000), (x.mi >= 10 ? fmt(x.mi) : x.mi.toFixed(1)) + ' mi'];
+      var q = md.find(function (z) { return z.a < x.b && z.b > x.a; });      // the same drive, by overlap
+      return [hm(x.a * 1000) + ' – ' + hm(x.b * 1000), (x.mi >= 10 ? fmt(x.mi) : x.mi.toFixed(1)) + ' mi' + (q ? ' · ' + q.smooth : '')];
     }));
     return html;
   }

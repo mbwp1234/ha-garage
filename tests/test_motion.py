@@ -106,6 +106,13 @@ def test_day_cache_is_rebuilt_when_the_card_file_is_newer(tmp_path):
     assert len(mo.day(tmp_path, "2026-12-22")["drives"]) == 2
 
 
+def test_a_cache_that_cannot_be_written_still_answers(tmp_path):
+    (tmp_path / "sdlog").mkdir()
+    (tmp_path / "sdlog" / "2026-12-22.jsonl").write_text("\n".join(json.dumps(r) for r in town()))
+    (tmp_path / "sdlog" / "motion").write_text("a file where the folder should be")
+    assert len(mo.day(tmp_path, "2026-12-22")["drives"]) == 1
+
+
 def test_motion_websocket_is_registered_and_ranks_only_vehicles_with_a_card():
     assert "async_register_command(hass, ws_motion)" in INIT
     body = INIT.split("async def ws_motion")[1]

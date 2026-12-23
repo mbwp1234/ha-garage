@@ -38,6 +38,7 @@ To show a picture of the vehicle in the panel, put `truck.png` or `vehicle.png` 
 | `pace` | — | miles each month or year; months that rest on estimated mileage are drawn dashed |
 | `coolant`, `trans` | `entity` | temperature through the last drive, peak per drive for the month |
 | `oil` | `entity` (the vehicle's own oil-change distance counter) | the log and the vehicle's reminder side by side, miles between changes |
+| `driving` | — (reads the dongle's SD-card copy) | 30-day smoothness out of 100, the last drives, the coffee test (drives in a row with no hard jolt) and every car side by side; the day sheet scores each trip |
 | `parked` | `phone` (the phone's `device_tracker`), `audio` (its audio-output sensor), `place` (optional, its geocoded-location sensor) | where it was parked each day this week. The dongle says when the engine stopped; the phone says where, but only for a drive it was on: Bluetooth audio while the engine ran and the phone itself moved. Otherwise the stop is *Unknown*, never a guess |
 
 Example: `{"kind": "trans", "entity": "sensor.<vehicle>_atf_temp"}`, `{"kind": "parked", "phone": "device_tracker.<phone>", "audio": "sensor.<phone>_audio_output", "place": "sensor.<phone>_geocoded_location"}`.
