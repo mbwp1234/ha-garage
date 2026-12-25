@@ -181,8 +181,9 @@ def test_receipt_close_returns_to_its_entry():
 
 
 def test_home_orb_goes_back_to_skylight_on_a_phone():
-    assert 'data-act="home" aria-label="Home"' in JS
-    assert "if (a === 'home') {" in JS and "history.pushState(null, '', '/skylight-phone')" in JS
+    assert '<button class="homeorb" data-act="home" hidden>' in JS
+    assert "querySelector('.homeorb').hidden = !this._narrow" in JS  # phone only, bottom left
+    assert "if (a === 'home') {" in JS and "window.PurdyHouseDrawer.home() : '/skylight-phone'" in JS
     assert "new Event('location-changed'" in JS
 
 
