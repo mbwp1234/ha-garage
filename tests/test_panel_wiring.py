@@ -257,3 +257,9 @@ def test_driving_is_asked_for_drawn_and_refreshed():
     # Left out on purpose: no launch times and no bumps on the page
     sheet = JS.split("  _ts_driving(t, s) {")[1].split("\n  }\n")[0]
     assert "launch" not in sheet and "bump" not in sheet
+
+
+def test_parked_time_survives_a_restart():
+    # last_updated is re-stamped by every restart; the integration's own date is not
+    head = JS.split("var live = this._running();")[1].split("var html = head;")[0]
+    assert head.index("v.odometer_as_of") < head.index("src.last_updated")

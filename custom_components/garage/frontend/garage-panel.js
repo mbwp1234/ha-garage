@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.27.0';
+var VERSION = '0.27.1';
 
 // A day's fuel: the airflow (MAF) figure when the dongle has it. The gauge figure is a
 // difference of two tank readings that slosh by a litre or two, which over a 14-mile day
@@ -826,7 +826,9 @@ class GaragePanel extends HTMLElement {
     UNIT = (v.schedule && v.schedule.unit) || 'mi';
     var src = this._hass.states[v.odometer_entity];
     var live = this._running();
-    var asOf = src && num(src) !== null ? src.last_updated : v.odometer_as_of;
+    /* The stored date first: a Home Assistant restart re-stamps last_updated, and a truck
+       that has sat for three days would read as parked since the restart. */
+    var asOf = v.odometer_as_of || (src && num(src) !== null ? src.last_updated : null);
     var html = head;
     if (UNIT === 'h') {
       /* Engine hours, typed off the gauge: the hero carries the reading, so the title is just the name. */
