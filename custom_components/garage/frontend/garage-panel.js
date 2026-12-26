@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.28.0';
+var VERSION = '0.29.0';
 
 // A day's fuel: the airflow (MAF) figure when the dongle has it. The gauge figure is a
 // difference of two tank readings that slosh by a litre or two, which over a 14-mile day
@@ -25,13 +25,13 @@ var TAG = 'garage-panel-' + VERSION.replace(/\./g, '-');
 if (customElements.get(TAG)) return;
 
 var CSS = [
-':host{--ground:#F1F4F8;--card:#FFFFFF;--card2:#F3F5F9;--track:#E5E9F0;--edge:rgba(16,24,40,.06);--ink:#101623;--ink2:#4B5667;--ink3:#626C7C;',
-'  --cav:#46617E;--over:#C2410C;--soon:#F59F00;--soonink:#9A5800;--ok:#2B8A3E;--hatch:rgba(98,108,124,.30);--scrim:rgba(10,14,22,.32);',
-'  --shadow:0 1px 2px rgba(16,24,40,.04),0 12px 32px -16px rgba(16,24,40,.16);--imgbg:#E8EDF3;',
-'  display:block;position:relative;height:calc(100dvh - var(--g-top,0px));overflow:hidden;background:var(--ground);color:var(--ink);',
-'  font-family:Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;color-scheme:light}',
-':host([dark]){--ground:#0A0E18;--card:#131925;--card2:#1A2130;--track:#242C3B;--edge:rgba(255,255,255,.06);--ink:#EDF1F7;--ink2:#AEB7C6;--ink3:#8F99AA;',
-'  --cav:#8EA9C6;--over:#FF8A5B;--soon:#FFC048;--soonink:#FFC048;--ok:#51CF66;--hatch:rgba(143,153,170,.32);--scrim:rgba(0,0,0,.55);--shadow:0 0 0 1px rgba(255,255,255,.02);--imgbg:#0B0F16;color-scheme:dark}',
+':host{--bg:#EEF2F7;--card:#FFFFFF;--well:#F2F4F8;--ink:#111827;--on:#FFFFFF;--dim:#5B6577;--line:#DFE4EC;--al:#8A4F00;--albg:#FFECC9;--tank:#7F9CFF;--truck:#46617E;--glass:#C9D5E2;--track:#E6EAF1;--water:#0C8599;',
+'  --edge:transparent;--ok:#2B8A3E;--hatch:rgba(91,101,119,.28);--scrim:rgba(17,24,39,.38);--shadow:0 1px 2px rgba(16,24,40,.05),0 14px 34px -18px rgba(16,24,40,.22);--imgbg:#E8EDF3;',
+'  --ground:var(--bg);--card2:var(--well);--ink2:var(--dim);--ink3:var(--dim);--cav:var(--truck);--over:var(--al);--soon:var(--al);--soonink:var(--al);',
+'  display:block;position:relative;height:calc(100dvh - var(--g-top,0px));overflow:hidden;background:var(--bg);color:var(--ink);',
+'  font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;color-scheme:light}',
+':host([dark]){--bg:#0A0E17;--card:#131A26;--well:#1A2231;--ink:#EDF1F7;--on:#0A0E17;--dim:#93A0B4;--line:#2A3344;--al:#FFB547;--albg:#2B2317;--truck:#8EA9C6;--glass:#22303F;--track:#232D3E;--water:#56D4E4;',
+'  --ok:#51CF66;--hatch:rgba(147,160,180,.30);--scrim:rgba(0,0,0,.6);--shadow:none;--imgbg:#0B0F16;color-scheme:dark}',
 '*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}',
 'button,input,select,textarea{font:inherit;color:inherit}',
 'button{border:0;background:none;padding:0;cursor:pointer}',
@@ -40,14 +40,10 @@ var CSS = [
 '.app{max-width:560px;margin:0 auto;padding:max(18px,env(safe-area-inset-top,0px)) 16px calc(var(--house-b,0px) + 32px)}',
 '.cols{display:flex;flex-direction:column;gap:16px}',
 '.col{display:contents}',
-'.hero{order:1}.list.lead{order:2}.tires{order:3}#tiles{order:4}.roadcard{order:5}.list{order:6}.logcard{order:7}',
-'@media (min-width:1060px){.app{max-width:1160px}.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}.col{display:flex;flex-direction:column;gap:16px;min-width:0}#tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}',
+'.list.lead{order:2}.tires{order:3}#tiles{order:4}.list{order:6}',
 '.title{padding:2px 4px 18px}',
-'.odobtn{position:relative;height:30px;padding:0 12px;margin-left:4px;border-radius:15px;background:var(--cav);color:#fff;font-size:12.5px;font-weight:650}',
-':host([dark]) .odobtn{color:#0A0E18}',
-'.odobtn::after{content:"";position:absolute;inset:-7px -4px}',
 '.odoin{display:flex;align-items:baseline;gap:8px;height:76px;padding:0 18px;border-radius:20px;background:var(--card2);border:2px solid var(--cav);margin:6px 0 8px}',
-'.odoin input{flex:1;min-width:0;height:72px;border:0;background:none;font-size:40px;font-weight:250;letter-spacing:-.03em;outline:none}',
+'.odoin input{flex:1;min-width:0;height:72px;border:0;background:none;font-size:40px;font-weight:650;letter-spacing:-.03em;outline:none}',
 '.odoin span{font-size:16px;font-weight:600;color:var(--ink3)}',
 '.odonote{font-size:12.5px;font-weight:500;color:var(--ink2);margin:0 2px 16px}',
 '.title h1{margin:0;font-size:34px;font-weight:650;letter-spacing:-.03em}',
@@ -62,11 +58,9 @@ var CSS = [
 '.chip{margin-left:auto;height:28px;padding:0 11px;border-radius:14px;background:var(--card2);display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600;color:var(--ink2);white-space:nowrap}',
 'button.chip{cursor:pointer}',
 /* hero */
-'.hero{padding:0;overflow:hidden}',
 /* The pictures are transparent; the tile behind them follows the theme, never a fixed dark box. */
 '.garage{position:relative;aspect-ratio:3/2;background:var(--imgbg)}',
 '.garage img{display:block;width:100%;height:100%;object-fit:cover}',
-'.garage .noimg{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink3)}',
 '.hs{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;display:grid;place-items:center;border-radius:50%}',
 '.hs i{position:relative;width:16px;height:16px;border-radius:50%;border:2.5px solid #fff;background:var(--c)}',
 '.hs.over i{--c:var(--over);box-shadow:0 0 0 4px color-mix(in srgb,var(--over) 30%,transparent);animation:pulse 2.2s ease-out infinite}',
@@ -74,63 +68,35 @@ var CSS = [
 '.hs.nolog i{background:repeating-linear-gradient(45deg,#9AA4B2 0 2px,#fff 2px 4px)}',
 '.hs.ok i{--c:var(--cav)}',
 '.hs.sel i{transform:scale(1.35);border-color:#FFD43B}',
-'.hs b{position:absolute;top:2px;right:2px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#101623;color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center}',
-'@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--over) 55%,transparent)}100%{box-shadow:0 0 0 12px transparent}}',
-'.herobody{padding:18px 20px 20px;display:flex;flex-direction:column;gap:16px}',
+'.hs b{position:absolute;top:2px;right:2px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#101623;color:var(--on);font-size:10px;font-weight:700;display:grid;place-items:center}',
 '.bignum{display:flex;align-items:baseline;gap:10px 22px;flex-wrap:wrap}',
-'.bn{display:flex;align-items:baseline;gap:8px}',
-'.bn.minor .n{font-size:40px;font-weight:250;letter-spacing:-.04em}',
-'.pill{position:absolute;left:0;top:0;visibility:hidden;height:26px;padding:0 10px 0 8px;border-radius:13px;background:rgba(16,22,35,.82);color:#fff;font-size:11.5px;font-weight:650;display:flex;align-items:center;gap:6px;white-space:nowrap}',
+'.pill{position:absolute;left:0;top:0;visibility:hidden;height:26px;padding:0 10px 0 8px;border-radius:13px;background:rgba(16,22,35,.82);color:var(--on);font-size:11.5px;font-weight:650;display:flex;align-items:center;gap:6px;white-space:nowrap}',
 '.pill i{width:7px;height:7px;border-radius:50%;background:#9AA4B2}.pill.over i{background:#FF8A5B}.pill.soon i{background:#FFC048}.pill.ok i{background:#8EA9C6}',
-'.bignum .n{font-size:64px;font-weight:200;letter-spacing:-.05em;line-height:.85}',
+'.bignum .n{font-size:64px;font-weight:650;letter-spacing:-.05em;line-height:.85}',
 '.bignum .l{font-size:15px;font-weight:600;color:var(--ink2)}',
-'.c-over{color:var(--over)}.c-soon{color:var(--soonink)}.c-ok{color:var(--cav)}.c-nolog{color:var(--ink3)}',
-'.chips{display:flex;flex-wrap:wrap;gap:8px}',
-'.ichip{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 12px 0 5px;border-radius:18px;background:var(--card2);font-size:13px;font-weight:600}',
 '.nb{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:11.5px;font-weight:700}',
-'.nb.over{background:var(--over);color:#fff}',
+'.nb.over{background:var(--over);color:var(--on)}',
 '.nb.soon{background:var(--soon);color:#2B1600}',
 '.nb.ok{background:var(--card);color:var(--ink);border:2px solid var(--track)}',
 '.nb.nolog{background:repeating-linear-gradient(45deg,var(--hatch) 0 2px,transparent 2px 5px);color:var(--ink2);border:1.5px dashed var(--ink3)}',
-'.nb.plain{background:var(--card2);color:var(--ink2);width:22px;height:22px;font-size:11px}',
-'.pri{height:56px;border-radius:28px;background:var(--cav);color:#fff;font-size:15px;font-weight:650;display:flex;align-items:center;justify-content:center;gap:8px;width:100%}',
+'.pri{height:56px;border-radius:28px;background:var(--cav);color:var(--on);font-size:15px;font-weight:650;display:flex;align-items:center;justify-content:center;gap:8px;width:100%}',
 ':host([dark]) .pri{color:#0A0E18}',
 '.pri.done{background:var(--ok)}',
 '.pri[disabled]{opacity:.45;cursor:default}',
 '.sec{height:56px;padding:0 22px;border-radius:28px;background:var(--card2);font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center}',
 '.sec.danger{color:var(--over)}',
-'.sec.armed{background:var(--over);color:#fff}',
+'.sec.armed{background:var(--over);color:var(--on)}',
 /* road */
 '.road{position:relative;height:150px;margin:12px 6px 0}',
-'.stk{position:absolute;bottom:62px;width:24px;margin-left:-12px;display:flex;flex-direction:column-reverse;align-items:center;gap:8px}',
-'.stk.on::before{content:"";position:absolute;inset:-4px;border-radius:16px;background:color-mix(in srgb,var(--cav) 14%,transparent)}',
-'.stk button{position:relative}',
-'.stk button::after{content:"";position:absolute;inset:-4px -8px}',
-'.plusn{width:24px;height:18px;border-radius:9px;background:var(--track);font-size:10.5px;font-weight:700;color:var(--ink2)}',
 '.stop{padding:12px 14px;border-radius:18px;background:var(--card2);display:flex;flex-direction:column;gap:10px}',
 '.stop .sh{display:flex;align-items:baseline;gap:4px 8px;flex-wrap:wrap}.stop .sh b{font-size:13px;font-weight:650}.stop .sh span{font-size:12px;font-weight:600;color:var(--ink3)}',
-'.schips{display:flex;flex-wrap:wrap;gap:6px}',
-'.schips .ichip{height:32px;padding:0 10px 0 4px;gap:6px;background:var(--card);font-size:12.5px}.schips .nb{width:22px;height:22px;font-size:11px}',
-'.nlt{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3);margin-right:4px}',
-'.nologrow .chip{margin-left:auto}',
-'.stk button{display:block}',
-'.lane{position:absolute;left:0;right:0;bottom:50px;height:6px;border-radius:3px;background:repeating-linear-gradient(90deg,var(--track) 0 10px,transparent 10px 16px)}',
-'.lane i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--ink)}',
-'.tick{position:absolute;bottom:22px;transform:translateX(-50%);font-size:11px;font-weight:600;color:var(--ink3)}',
 '.now{position:absolute;bottom:41px;width:34px;margin-left:-17px;color:var(--cav)}',
 '.visit{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:start;padding-top:10px;border-top:1px solid var(--track)}',
 '.visit .when b{display:block;font-size:14px;font-weight:650;line-height:1.25}.visit .when span{display:block;font-size:11.5px;font-weight:600;color:var(--ink3)}',
-'.unk{margin:0;font-size:12.5px;line-height:1.45;color:var(--ink2)}',
-'.vsep{display:block;width:14px;height:2px;border-radius:1px;background:var(--ink3);opacity:.7;margin:-3px 0}',
-'.lane.blind{background:repeating-linear-gradient(45deg,var(--hatch) 0 3px,transparent 3px 7px);height:10px;bottom:48px}',
-'.fold{display:flex;align-items:center;gap:8px}.fold .goodrow{flex:1;min-width:0}.fold .goodrow svg{margin-left:auto}',
 '.cu{flex:none;height:44px;padding:0 14px;border-radius:22px;background:var(--card2);font-size:13px;font-weight:650;color:var(--ink2)}',
 '.emptylog{display:flex;flex-direction:column;gap:4px;align-items:center;text-align:center;padding:18px;border-radius:16px;border:1.5px dashed var(--track)}.emptylog b{font-size:14px;font-weight:650}.emptylog span{font-size:12.5px;color:var(--ink3)}',
-'.nologrow{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:14px;padding-top:14px;border-top:1px solid var(--track)}',
 '.q{width:24px;height:24px;display:grid;place-items:center;color:var(--ink3)}',
 /* list */
-'.grp{display:flex;align-items:center;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3);padding:14px 4px 4px}',
-'.grp button{margin-left:auto;height:30px;padding:0 10px;border-radius:15px;background:var(--card2);font-size:12px;letter-spacing:0;text-transform:none;color:var(--ink2)}',
 '.row{display:grid;grid-template-columns:24px 92px minmax(0,1fr) 84px;align-items:center;gap:12px;height:52px;padding:0 4px;width:100%;text-align:left}',
 '.row .nm{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
 '.bar{position:relative;height:8px;border-radius:4px;background:var(--track);overflow:hidden}',
@@ -142,23 +108,12 @@ var CSS = [
 '.val.over{color:var(--over)}.val.soon{color:var(--soonink)}.val.nolog{color:var(--ink3)}',
 '.val.nl{font-size:12px;font-weight:600;color:var(--ink3)}',
 '.row.nolog{height:44px}',
-'.goodrow{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;margin:2px 0 4px;padding:10px 14px;border-radius:18px;background:var(--card2);text-align:left}',
-'.goodrow .gt{display:flex;flex-direction:column;gap:3px;min-width:0}.goodrow .gt b{font-size:14px;font-weight:650}.goodrow .gt span{font-size:12px;font-weight:600;color:var(--ink3)}',
 '.stackn{margin-left:auto;display:flex;flex:none}.stackn .nb{width:22px;height:22px;font-size:10.5px;margin-left:-6px}.stackn .nb:first-child{margin-left:0}',
 '.nb.plus{background:var(--track);color:var(--ink2)}',
-'.goodrow svg{flex:none;color:var(--ink3);transition:transform .2s}.goodrow[aria-expanded="true"] svg{transform:rotate(180deg)}',
 /* tiles */
-'.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}',
-'.deadrow{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:12px 14px;border-radius:20px;background:var(--card);border:1px solid var(--edge)}',
-'.deadrow[hidden]{display:none}',
-'.deadrow .dc{height:30px;padding:0 12px;border-radius:15px;font-size:12.5px;font-weight:600;color:var(--ink2);background:repeating-linear-gradient(135deg,var(--hatch) 0 2px,transparent 2px 6px);border:1.5px dashed var(--ink3)}',
 '.tile{display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:24px;min-height:150px}',
-'.tile .num{font-size:30px;font-weight:300;letter-spacing:-.035em;line-height:1}',
+'.tile .num{font-size:30px;font-weight:650;letter-spacing:-.035em;line-height:1}',
 '.tile .num small{font-size:.5em;font-weight:500;color:var(--ink2);margin-left:2px;letter-spacing:0}',
-'.tl{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--ink2)}',
-'.tl svg{color:var(--cav)}',
-'.tl .age{margin-left:auto;font-size:11px;color:var(--ink3);font-weight:600}',
-'.gfx{margin-top:auto}',
 '.meter{position:relative;height:10px;border-radius:5px;background:var(--track)}',
 '.meter .band{position:absolute;top:0;bottom:0;border-radius:5px}',
 '.meter .mk{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--card);border:3px solid var(--ink)}',
@@ -166,28 +121,16 @@ var CSS = [
 '.tank i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,color-mix(in srgb,var(--cav) 70%,transparent),var(--cav))}',
 '.tank b{position:absolute;top:6px;bottom:6px;width:1.5px;background:color-mix(in srgb,var(--card) 70%,transparent)}',
 '.tires{--floor:#DCD5CB;--tire:#2A2D31;--tireline:rgba(255,255,255,.14)}:host([dark]) .tires{--floor:#2A3343;--tire:#3A3F47;--tireline:rgba(255,255,255,.13)}',
-'.tires .tcg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}',
 '.tires .tc{position:relative;display:block;height:96px;border-radius:20px;overflow:hidden;background:var(--card2);text-align:left}',
 '.tires .tc.low{background:color-mix(in srgb,var(--soon) 20%,var(--card2));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--soon) 60%,transparent)}',
 '.tires .tc.flat{background:color-mix(in srgb,var(--over) 16%,var(--card2));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--over) 55%,transparent)}',
-'.tires .tc .pl{position:absolute;left:0;right:0;top:7px;border-top:1.5px dashed color-mix(in srgb,var(--ink3) 45%,transparent)}',
-'.tires .tc.miss .pl{display:none}',
 '.tires .tc .fl{position:absolute;left:0;right:0;bottom:0;height:4px;background:var(--floor)}',
-'.tires .tc .tb{position:absolute;bottom:2px;line-height:0}.tires .tc.l .tb{left:-36px}.tires .tc.r .tb{right:-36px}',
-'.tires .tc .tx{position:absolute;top:22px}.tires .tc.l .tx{right:14px;text-align:right}.tires .tc.r .tx{left:14px}',
 '.tires .pos{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);font-weight:600}',
-'.tires .psi{display:block;margin-top:3px;font-size:36px;font-weight:300;line-height:1;letter-spacing:-.04em}',
+'.tires .psi{display:block;margin-top:3px;font-size:36px;font-weight:650;line-height:1;letter-spacing:-.04em}',
 '.tires .psi small{font-size:12px;color:var(--ink3);font-weight:500;letter-spacing:0;margin-left:2px}',
 '.tires .psi.low{color:var(--soonink)}.tires .psi.flat{color:var(--over)}.tires .psi.miss{color:var(--ink3);opacity:.6}',
-'.warnchip{margin-left:auto;height:28px;padding:0 11px;border-radius:14px;display:inline-flex;align-items:center;font-size:12.5px;font-weight:600;color:var(--soonink);background:color-mix(in srgb,var(--soon) 16%,transparent)}',
-'.warnchip.over{color:var(--over);background:color-mix(in srgb,var(--over) 14%,transparent)}',
-'.hdnote{margin-left:auto;font-size:13px;color:var(--ink3)}',
-'.ttabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:4px;border-radius:999px;background:var(--card2);margin-top:14px}',
-'.ttabs button{height:38px;border-radius:999px;font-weight:500;font-size:14px;color:var(--ink2)}',
-'.ttabs button[aria-selected="true"]{background:var(--cav);color:#fff;font-weight:650}:host([dark]) .ttabs button[aria-selected="true"]{color:#0A0E18}',
-'.ttabs button.low[aria-selected="true"]{background:var(--soon);color:#1A1203}.ttabs button.low{color:var(--soonink)}',
 '.tbig{display:flex;align-items:baseline;gap:8px;margin-top:18px}',
-'.tbig .n{font-size:64px;font-weight:300;line-height:1;letter-spacing:-.04em}.tbig .n.low{color:var(--soonink)}.tbig .n.flat{color:var(--over)}',
+'.tbig .n{font-size:64px;font-weight:650;line-height:1;letter-spacing:-.04em}.tbig .n.low{color:var(--soonink)}.tbig .n.flat{color:var(--over)}',
 '.tbig .u{font-size:16px;color:var(--ink3)}',
 '.tchart{margin-top:16px}.tchart svg{display:block;width:100%;height:auto}',
 '.tleg{display:flex;align-items:center;gap:14px;font-size:12px;color:var(--ink3);margin-top:6px}.tleg span{display:flex;align-items:center;gap:6px}.tleg i{width:14px;height:3px;border-radius:2px}',
@@ -199,13 +142,8 @@ var CSS = [
 '.entry{display:grid;grid-template-columns:118px minmax(0,1fr);align-items:center;gap:10px;min-height:56px;padding:10px 4px;width:100%;text-align:left;border-top:1px solid var(--track)}',
 '.entry:first-of-type{border-top:0}',
 '.entry .d{display:flex;flex-direction:column;gap:2px}.entry .d b{font-size:13.5px;font-weight:650}.entry .d > span{font-size:11.5px;font-weight:600;color:var(--ink3)}',
-'.tag{height:24px;padding:0 9px;border-radius:12px;background:var(--card2);font-size:12px;font-weight:600;color:var(--ink2);display:inline-flex;align-items:center}',
 '.entry .its{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}',
 '.edited{font-size:10px;font-weight:700;color:var(--ink3);margin-left:4px}',
-'.hdbtn{margin-left:auto;height:32px;padding:0 12px;border-radius:16px;background:var(--card2);font-weight:600;font-size:13px;color:var(--ink2);display:inline-flex;align-items:center;gap:6px;position:relative}',
-'.hdbtn::after{content:"";position:absolute;inset:-6px -4px}',
-'.hdbtn[disabled]{opacity:.5}',
-'.more{width:100%;height:44px;margin-top:6px;border-radius:22px;background:var(--card2);font-weight:600;color:var(--ink2)}',
 /* sheets */
 '.scrim{position:absolute;inset:0;background:var(--scrim);opacity:0;transition:opacity .2s}',
 '.scrim.on{opacity:1}',
@@ -244,16 +182,15 @@ var CSS = [
 '.it .nb{width:26px;height:26px;background:var(--card);color:var(--ink);border:2px solid var(--track)}',
 '.it.over .nb{border-color:var(--over)}.it.soon .nb{border-color:var(--soon)}.it.nolog .nb{border:1.5px dashed var(--ink3)}',
 '.it[aria-pressed="true"]{border-color:var(--cav);background:color-mix(in srgb,var(--cav) 14%,var(--card2));color:var(--ink)}',
-'.it[aria-pressed="true"] .nb{background:var(--cav);border-color:var(--cav);color:#fff}',
+'.it[aria-pressed="true"] .nb{background:var(--cav);border-color:var(--cav);color:var(--on)}',
 ':host([dark]) .it[aria-pressed="true"] .nb{color:#0A0E18}',
 '.err{color:var(--over);font-weight:600;font-size:13px;padding:0 4px}',
-'.dvmini{display:flex;gap:4px;align-items:flex-end;height:34px}.dvmini i{flex:1;max-width:28px;border-radius:4px;background:var(--cav)}',
 '.dvtop{display:flex;align-items:center;gap:18px}.dvh{font-size:17px;font-weight:650}.dvs{font-size:14px;color:var(--ink2);margin-top:4px}',
 '.dvbars{display:flex;gap:8px;align-items:flex-end;height:112px}',
 '.dvbars button{flex:1;min-width:0;max-width:80px;height:100%;padding:0;border:0;background:none;color:inherit;font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;cursor:pointer}',
 '.dvbars b{font-size:13px;font-weight:650}.dvbars i{width:100%;border-radius:6px;background:var(--cav)}.dvbars .mini{white-space:nowrap}',
 '.dvbox{background:var(--card2);border-radius:20px;padding:16px}.dvbox .eyebrow{margin-bottom:12px}',
-'.dvcof{display:flex;align-items:center;gap:12px}.dvcof>b{font-size:34px;font-weight:300;line-height:1}.dvcof span{font-size:13px;color:var(--ink2)}',
+'.dvcof{display:flex;align-items:center;gap:12px}.dvcof>b{font-size:34px;font-weight:650;line-height:1}.dvcof span{font-size:13px;color:var(--ink2)}',
 '.dvdots{display:flex;gap:6px;margin-bottom:6px}.dvdots i{width:12px;height:12px;border-radius:50%;background:var(--ok);box-sizing:border-box}.dvdots .spill{background:none;border:2px solid var(--over)}',
 '.dvrow{display:grid;grid-template-columns:64px 1fr 30px;gap:10px;align-items:center;font-size:14px;font-weight:600}.dvrow+.dvrow{margin-top:12px}.dvrow>span:first-child{overflow-wrap:anywhere}.dvrow b{font-size:16px;font-weight:650;text-align:right}',
 '.dvtrack{height:12px;border-radius:6px;background:var(--track);overflow:hidden}.dvtrack i{display:block;height:100%;border-radius:6px;background:var(--cav);opacity:.5}.dvrow.me .dvtrack i{opacity:1}',
@@ -267,11 +204,11 @@ var CSS = [
 '.cus .cu{height:auto;padding:14px;border-radius:20px;background:var(--card2);display:flex;flex-direction:column;gap:12px}',
 '.cuh{display:flex;align-items:center;gap:10px}',
 '.cuh .nb{width:26px;height:26px}',
-'.nb.sel{background:var(--cav);color:#fff}:host([dark]) .nb.sel{color:#0A0E18}',
+'.nb.sel{background:var(--cav);color:var(--on)}:host([dark]) .nb.sel{color:#0A0E18}',
 '.cut{display:flex;flex-direction:column;min-width:0}.cut b{font-size:14px;font-weight:650}.cut span{font-size:11.5px;font-weight:600;color:var(--ink3)}',
 '.seg.sm{margin-left:auto;flex:none;padding:3px;border-radius:19px;background:var(--card)}',
 '.seg.sm button{height:36px;padding:0 12px;border-radius:16px;font-size:12.5px}',
-'.seg.sm button[aria-pressed="true"]{background:var(--cav);color:#fff;box-shadow:none}:host([dark]) .seg.sm button[aria-pressed="true"]{color:#0A0E18}',
+'.seg.sm button[aria-pressed="true"]{background:var(--cav);color:var(--on);box-shadow:none}:host([dark]) .seg.sm button[aria-pressed="true"]{color:#0A0E18}',
 '.seg.sm button[data-m="unsure"][aria-pressed="true"]{background:var(--ink2);color:var(--card)}',
 '.cus .cu .fld{background:var(--card)}',
 '.acts{display:flex;flex-direction:column;gap:8px}',
@@ -287,16 +224,13 @@ var CSS = [
 '.pc.here .mk{color:var(--cav);border-top-color:var(--cav)}',
 '.pn{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:10.5px;font-weight:700;border:2px solid var(--ink3);color:var(--ink)}',
 '.pn.insp{border-color:var(--soon);color:var(--soonink)}',
-'.pn.done{background:var(--ok);border-color:var(--ok);color:#fff}',
+'.pn.done{background:var(--ok);border-color:var(--ok);color:var(--on)}',
 '.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;font-weight:600;color:var(--ink2);align-items:center}',
 '.legend span{display:inline-flex;align-items:center;gap:6px}',
 '.toast{position:absolute;left:50%;bottom:calc(var(--house-b,0px) + 20px);transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:10px 10px 10px 18px;border-radius:24px;background:var(--ink);color:var(--card);font-weight:600;box-shadow:var(--shadow);z-index:5}',
 '.toast button{height:36px;padding:0 14px;border-radius:18px;background:color-mix(in srgb,var(--card) 18%,transparent);color:var(--card);font-weight:700}',
 /* tile sheets */
-'.tile{position:relative}.tile .tl{padding-right:16px}',
-'.tilebtn{position:absolute;inset:0;border-radius:inherit;z-index:1}',
-'.tilebtn:focus-visible{outline:2px solid var(--cav);outline-offset:2px}',
-'.tilebtn svg{position:absolute;top:18px;right:12px;color:var(--ink3)}',
+'.tile{position:relative}',
 '.pkdays{display:grid;gap:4px}.pkdays+.tleg{flex-wrap:wrap;row-gap:6px;margin-top:10px}',
 '.pkday{display:grid;grid-template-columns:44px 1fr 64px;align-items:center;gap:8px;width:100%;min-height:36px;padding:0 4px;border-radius:10px;text-align:left}',
 '.pkday:hover{background:var(--card2)}.pkday[aria-disabled="true"]{cursor:default}.pkday svg{display:block;width:100%;height:14px}',
@@ -317,18 +251,9 @@ var CSS = [
 '.okchip.soon{color:var(--soonink);background:color-mix(in srgb,var(--soon) 16%,transparent)}',
 '.sheet .tbig{margin-top:0}.sheet .trows{margin-top:0}',
 /* v0.14 hours vehicles (a jet ski): hour-meter hero, season strip, dual-bar service rows */
-'.hhero .herobody{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}.season{order:2}',
-'.hhero .herobody{flex-direction:row}.hmeter{display:flex;flex-direction:column;gap:6px;min-width:0}.hmeter b{font-size:52px;font-weight:300;letter-spacing:-.04em;line-height:1}.hmeter b small{font-size:18px;font-weight:500;color:var(--ink2);margin-left:4px;letter-spacing:0}',
-'.hhero .hb{display:flex;gap:8px;flex:none}.hhero .hb button{height:44px;padding:0 16px;border-radius:22px;font-size:14px;font-weight:650;display:inline-flex;align-items:center;gap:6px;background:var(--card2);color:var(--ink)}',
-'.hhero .hb button.go{background:var(--ink);color:var(--ground)}.hhero .hb svg{width:16px;height:16px}',
+'.season{order:2}',
 '.season .sh{display:flex;justify-content:space-between;align-items:baseline}.season .sh b{font-size:15px;font-weight:650;color:var(--cav)}.season .sh b.warn{color:var(--soonink)}',
 '.season svg{display:block;width:100%;height:auto;margin-top:10px}',
-'.hrow{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 4px;text-align:left;border-top:1px solid var(--track)}',
-'.hrow:first-of-type{border-top:0}.hrow .nm{display:flex;flex-direction:column;min-width:0;flex:1}.hrow .nm b{font-size:15px;font-weight:650}',
-'.hbars{display:flex;flex-direction:column;gap:4px;margin-top:7px;max-width:170px}.hbars span{position:relative;height:5px;border-radius:3px;background:var(--track);overflow:hidden}',
-'.hbars i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--track)}.hbars i.lead{background:var(--cav)}.hbars i.lead.soon{background:var(--soon)}.hbars i.lead.over{background:var(--over)}',
-'.hrow .hv{margin-left:auto;text-align:right;font-size:20px;font-weight:400;letter-spacing:-.02em;white-space:nowrap}.hrow .hv small{display:block;font-size:11px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3)}',
-'.hrow .hv.over{color:var(--over)}.hrow .hv.soon{color:var(--soonink)}',
 '.hbig{display:flex;flex-direction:column;gap:16px;margin:4px 0 18px}.hbig .obar .ol span:last-child{color:var(--ink)}',
 '.hbig .foot{display:flex;justify-content:space-between;font-size:11.5px;font-weight:600;color:var(--ink3)}',
 /* receipts */
@@ -342,6 +267,166 @@ var CSS = [
 '.radd.busy{opacity:.55;pointer-events:none}',
 '.rmark{flex:none;width:26px;height:26px;border-radius:9px;display:inline-grid;place-items:center;background:color-mix(in srgb,var(--cav) 14%,transparent);color:var(--cav);margin-left:4px}',
 '.rview img{display:block;width:100%;height:auto;border-radius:14px;background:var(--card2)}',
+/* v0.29 one screen per vehicle, in the house look */
+'.al{color:var(--al)}',
+'.app{max-width:560px;min-height:100%;margin:0 auto;padding:max(22px,env(safe-area-inset-top,0px)) 14px calc(var(--house-b,0px) + 20px);display:flex;flex-direction:column;gap:14px}',
+'.app.wide{max-width:1480px;height:100%;padding:24px 28px}',
+'.sk-hd{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:0 6px}',
+'.sk-sm{display:inline-flex;align-items:center;gap:7px;position:relative;font-size:13px;font-weight:600;color:var(--dim)}',
+'.sk-sm.al{color:var(--al)}',
+'.sk-odo::after{content:"";position:absolute;inset:-14px -10px}',
+'.sk-ttl{margin:0;font-size:32px;font-weight:700;letter-spacing:-.03em;line-height:1.15}',
+'.sk-on{display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:var(--ok)}',
+'.sk-page{display:flex;flex-direction:column;gap:14px}',
+'.sk-page.wide{flex:1;min-height:0;display:grid;grid-template-columns:1.25fr 1.1fr .85fr;gap:16px}',
+'.sk-page.wide.two{grid-template-columns:1.25fr 1fr}',
+'.sk-col{display:flex;flex-direction:column;gap:16px;min-width:0;min-height:0}',
+'.sk-card{display:block;position:relative;width:100%;background:var(--card);border-radius:24px;box-shadow:var(--shadow);padding:16px;text-align:left}',
+'.sk-hero{padding:16px}',
+'.sk-veh{position:relative;container-type:size;height:176px;border-radius:20px;background:var(--imgbg);overflow:hidden;display:grid;place-items:center}',
+'.sk-pic{position:absolute;left:50%;top:50%;width:min(106cqw,172cqh);aspect-ratio:3/2;transform:translate(-50%,-53%)}',
+'.sk-pic img{display:block;width:100%;height:100%;object-fit:contain}',
+'.wide .sk-hero{flex:1;display:flex;flex-direction:column;min-height:0}',
+'.wide .sk-veh{flex:1;height:auto;min-height:180px}',
+'.sk-noimg{color:var(--dim)}.sk-noimg svg{width:72px;height:72px}',
+'.sk-hot{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;display:grid;place-items:center;border-radius:50%}',
+'.sk-hot i{display:none}',
+'.sk-hot.due i{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--al);color:var(--on);font-style:normal;font-size:13px;font-weight:700}',
+'.sk-over{position:absolute;left:8px;top:8px;z-index:2;display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:999px;background:var(--albg);color:var(--al);font-size:13px;font-weight:650}',
+'.sk-over svg{width:16px;height:16px}',
+'button.sk-over::after{content:"";position:absolute;inset:-8px}',
+'.sk-row{display:flex;align-items:center;gap:12px;margin-top:14px}',
+'.sk-grow{flex:1;min-width:0;text-align:left}',
+'.sk-lead{display:block;padding:0 0 0 2px}',
+'.sk-n5,.sk-n3,.sk-n2{display:block;font-weight:650;line-height:1.05;white-space:nowrap}',
+'.sk-n5{font-size:64px;letter-spacing:-.04em;line-height:1}',
+'.sk-n3{font-size:40px;letter-spacing:-.03em}',
+'.sk-n2{font-size:22px;letter-spacing:-.02em;line-height:1.1}',
+'.sk-u{font-size:15px;font-weight:600;letter-spacing:0;color:var(--dim);margin-left:4px}',
+'.sk-n5 .sk-u{font-size:22px}',
+'.sk-n2 .sk-u{font-size:13px}',
+'.sk-tile .sk-u{font-size:11px;margin-left:2px}',
+'.al .sk-u,.al .sk-lab,.sk-lab.al{color:var(--al)}',
+'.sk-x{font-size:12px;font-weight:600;color:var(--dim)}',
+'.late .sk-x{color:var(--al)}',
+'.sk-lab{display:block;font-size:13px;font-weight:600;line-height:1.25;color:var(--dim)}',
+'.sk-lab.r{display:inline;margin-left:10px;letter-spacing:0}',
+'.sk-solid,.sk-soft{flex:none;height:48px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:15px;font-weight:650;white-space:nowrap}',
+'.sk-solid{padding:0 24px;background:var(--ink);color:var(--on)}',
+'.sk-soft{padding:0 18px;background:var(--well)}',
+'.sk-solid.full{width:100%}',
+'.sk-list + .sk-solid.full{margin-top:14px}',
+'.sk-solid svg,.sk-soft svg{width:18px;height:18px}',
+'.sk-rd{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--well)}',
+'.sk-rd[disabled]{opacity:.5}',
+'.sheet .shd .sk-rd{background:var(--card)}',
+'.sk-live{display:contents}',
+'.sk-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}',
+'.sk-g{display:flex;flex-direction:column;gap:12px;min-width:0;text-align:left}',
+'.sk-g > .sk-lab,.sk-g .sk-live > .sk-lab{padding-left:2px}',
+'.sk-tank{position:relative;display:grid;place-items:center;width:100%;border-radius:17px;background:var(--track);overflow:hidden}',
+'.sk-tank i{position:absolute;left:0;right:0;bottom:0;background:var(--tank);opacity:.55}',
+'.sk-tank.late i{background:var(--al)}',
+'.sk-tank b{position:relative;font-size:22px;font-weight:650;letter-spacing:-.02em}',
+'.sk-tank.none{background:none;border:2px dashed var(--line)}',
+'.sk-top{position:relative;display:block;flex:none}',
+'.sk-top img,.sk-top svg{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible}',
+':host([dark]) .sk-top img{filter:brightness(.8)}',
+'.sk-quad{position:relative;display:flex;justify-content:center;width:100%;height:104px}',
+'.sk-quad b{position:absolute;transform:translateY(-50%)}',
+'.sk-roadcard{padding:16px 20px 14px}',
+'.sk-hatch{display:block;width:100%;border-radius:14px;background:repeating-linear-gradient(135deg,var(--line) 0 2px,transparent 2px 8px)}',
+'.sk-road{position:relative;display:block;height:52px}',
+'.sk-road .ln{position:absolute;left:0;right:0;top:12px;height:8px;border-radius:4px;background:var(--track)}',
+'.sk-road .me{position:absolute;left:0;top:4px;width:24px;height:24px;border-radius:50%;background:var(--truck);border:5px solid var(--card)}',
+'.sk-road .st{position:absolute;top:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;font-weight:600;white-space:nowrap}',
+'.sk-road .st i{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--ink);color:var(--on);border:3px solid var(--card);font-style:normal;font-size:13px;font-weight:700}',
+'.sk-road .st.r{transform:translateX(-100%);align-items:flex-end}',
+'.sk-road .st.sk-od{transform:none;align-items:flex-start;color:var(--al)}',
+'.sk-road .st.sk-od i{background:var(--al)}',
+'.sk-season .cells{position:relative;display:grid;grid-template-columns:repeat(12,1fr);gap:3px}',
+'.sk-season .cells i{height:44px;border-radius:8px;background:var(--track)}',
+'.sk-season .cells i.on{background:var(--water);opacity:.6}',
+'.sk-season .cells b{position:absolute;top:-5px;width:3px;height:54px;margin-left:-1px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 2px var(--card)}',
+'.sk-season .mo{margin-top:9px;font-size:11px;font-weight:600;color:var(--dim);text-align:center}',
+'.sk-tiles{display:grid;gap:8px}',
+'.sk-tiles.two{grid-template-columns:1fr 1fr}',
+'.sk-tile{display:flex;flex-direction:column;justify-content:space-between;min-width:0;min-height:78px;padding:12px 12px 11px;border-radius:20px;background:var(--card);box-shadow:var(--shadow);text-align:left}',
+'.sk-tile .sk-lab{font-size:12px}',
+'.sk-list{display:block}',
+'.sk-card.sk-list{padding-top:6px;padding-bottom:6px}',
+'.sk-li{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 0;text-align:left;font-size:15px}',
+'.sk-li + .sk-li{border-top:1px solid var(--line)}',
+'.sk-li b{font-weight:600}',
+'.sk-li .m{margin-left:auto;white-space:nowrap;font-weight:650}',
+'.sk-li.late .m{color:var(--al)}',
+'.sk-life{display:block;height:6px;margin-top:7px;border-radius:3px;background:var(--track);overflow:hidden}',
+'.sk-life i{display:block;height:100%;border-radius:3px;background:var(--truck)}',
+'.sk-life.dim{margin-top:4px;opacity:.5}',
+'.sk-life.none{background:none;border:1.5px dashed var(--line)}',
+'.late .sk-life i{background:var(--al)}',
+'.sk-when{flex:none;width:92px}',
+'.sk-when b,.sk-when span{display:block}',
+'.sk-when span{margin-top:2px;font-size:12px;font-weight:600;color:var(--dim)}',
+'.sk-its{font-size:14px;line-height:1.35}',
+'.sk-ch{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px}',
+'.sk-ct{position:relative;margin:0;font-size:18px;font-weight:650;letter-spacing:-.02em}',
+'button.sk-ct::after{content:"";position:absolute;inset:-12px}',
+'.sk-fill{flex:1;min-height:0;overflow:hidden}',
+'.sk-tabs{margin:0}',
+'.sk-card > .sk-ch + .sk-tabs{margin:8px 0 14px}',
+'.sk-tabs button span{opacity:.7;margin-left:3px}',
+'.sk-visits{padding-top:4px}',
+'.sk-vst{position:relative;padding:0 0 22px 48px;min-height:34px}',
+'.sk-vst::before{content:"";position:absolute;left:13px;top:0;bottom:0;width:8px;border-radius:4px;background:var(--track)}',
+'.sk-vst:last-child{padding-bottom:2px}',
+'.sk-vst:last-child::before{display:none}',
+'.sk-vst > i{position:absolute;left:0;top:-4px;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:3px solid var(--card);background:var(--ink);color:var(--on);font-style:normal;font-size:13px;font-weight:700}',
+'.sk-vst.sk-od > i{background:var(--al)}',
+'.sk-vst.sk-od > .sk-n2{color:var(--al)}',
+'.sk-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}',
+'.sk-chip{height:44px;padding:0 16px;border-radius:999px;background:var(--well);font-size:13px;font-weight:600}',
+'.sk-line{display:block;width:100%;height:auto;overflow:visible}',
+'.sk-ax{display:flex;justify-content:space-between;width:100%;margin-top:-4px;font-size:11px;font-weight:600;color:var(--dim)}',
+'.sk-bars{display:flex;align-items:flex-end;gap:6px;width:100%}',
+'.sk-bars i{flex:1;max-width:44px;min-height:4px;border-radius:6px;background:var(--truck);opacity:.45}',
+'.sk-bars i.on{opacity:1}',
+'.sk-trim{position:relative;flex:none;width:96px;height:8px;border-radius:4px;background:var(--track)}',
+'.sk-trim i{position:absolute;top:0;bottom:0;border-radius:4px;background:var(--truck)}',
+'.sk-trim::after{content:"";position:absolute;left:50%;top:-3px;width:2px;height:14px;margin-left:-1px;background:var(--ink)}',
+'.late .sk-trim i{background:var(--al)}',
+'.sk-in{padding:0 6px}',
+'.sk-wheels{display:flex;justify-content:center;padding:16px}',
+'.sk-wheels button{position:absolute;width:64px;height:48px;border-radius:999px;transform:translateY(-50%);background:var(--well);font-size:18px;font-weight:650}',
+'.sk-wheels button.late{color:var(--al)}',
+'.sk-wheels button[aria-selected="true"]{background:var(--ink);color:var(--on)}',
+'.sk-wheels button.late[aria-selected="true"]{background:var(--al);color:var(--on)}',
+/* sheets in the same hand: the sheet is the page colour, so what was a well is a card on it */
+'.sheet{background:var(--bg);border-radius:28px 28px 0 0;box-shadow:none;--card2:var(--card)}',
+'.sheet .in{padding:10px 14px calc(24px + env(safe-area-inset-bottom,0px));gap:14px}',
+'.sheet .sk-card{--card2:var(--well)}',
+'.grab{height:4px;background:var(--line)}',
+'.shd{gap:8px;padding-left:6px}',
+'.shd .t{flex:1;min-width:0;font-size:22px;font-weight:650}',
+'.shd .x{color:var(--ink)}',
+'.seg{border-radius:999px}',
+'.seg button{height:44px;border-radius:999px;font-weight:650;color:var(--dim)}',
+'.seg button[aria-pressed="true"]{background:var(--ink);color:var(--on);box-shadow:none}',
+'.sk-card .seg{background:var(--well)}',
+'.fld label{font-size:12px}',
+'.pri,.hlink{font-weight:650}',
+'.pri{height:52px;background:var(--ink);color:var(--on)}',
+'.pri.done{background:var(--ok);color:var(--on)}',
+'.sec{height:52px}',
+'.scrim,.sheet{z-index:30}',
+'.toast{z-index:40}',
+'.legend .pn{justify-content:center}',
+'.hrs{gap:12px}',
+'.hrs .sk-veh{height:158px}',
+'.hrs .sk-li{min-height:50px;padding:6px 0}',
+'.wide .sk-col > .sk-card.sk-g{flex:1;justify-content:space-between}',
+'.two .sk-col > .sk-list{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column}',
+'.two .sk-list > .sk-li{flex:1}',
 ].join('\n');
 
 var I = {
@@ -384,48 +469,20 @@ var TT = { fuel: ['Fuel', I.fuel], economy: ['Economy', I.gauge], battery: ['Bat
   driving: ['Driving', DRV_ICON] };
 /* A drive's bar: 50 is the floor (a rough drive), 100 the full height. */
 function dvh(score, px) { return Math.max(4, Math.round((score - 50) / 50 * px)); }
-var GROUPS = [['over', 'Overdue'], ['soon', 'Soon'], ['nolog', 'No record'], ['ok', 'Good']];
-
-/* Toyota TRD Off-Road 16": six gunmetal spokes, a machined bar and split arrowhead on each,
-   dark pockets, silver lip and cap. Drawn once around (0,0) in the tire's units; colours are
-   the wheel's own, the same in both themes. */
-var TRD_WHEEL = (function () {
-  var f = function (n) { return Math.round(n * 10) / 10; }, TAU = Math.PI * 2;
-  var Q = function (r, a) { return f(r * Math.sin(a)) + ' ' + f(-r * Math.cos(a)); };
-  var S = function (r, a, o) { return f(r * Math.sin(a) + o * Math.cos(a)) + ' ' + f(-r * Math.cos(a) + o * Math.sin(a)); };
-  var poly = function (p) { return 'M' + p.join(' L') + ' Z '; };
-  var g = '', s = '', d = '';
-  for (var i = 0; i < 6; i++) {
-    var a = i / 6 * TAU;
-    g += poly([S(4.6, a, -2.4), S(9.2, a, -2.2), Q(14.2, a - 0.42), Q(14.2, a - 0.08), S(11.4, a, 0), Q(14.2, a + 0.08), Q(14.2, a + 0.42), S(9.2, a, 2.2), S(4.6, a, 2.4)]);
-    s += poly([S(5.4, a, -0.9), S(9.6, a, -0.9), S(9.6, a, 0.9), S(5.4, a, 0.9)]);
-    s += poly([Q(9.4, a), Q(14.1, a + 0.36), Q(14.1, a + 0.22), Q(11.2, a + 0.02), Q(11.2, a - 0.02), Q(14.1, a - 0.22), Q(14.1, a - 0.36)]);
-    d += poly([Q(11.6, a), Q(14.0, a + 0.07), Q(14.0, a - 0.07)]);
-  }
-  return '<circle r="15.6" fill="#0F1114"/><circle r="14.9" fill="none" stroke="#9AA2AB" stroke-width="1.3"/><circle r="13.9" fill="none" stroke="#2E3338" stroke-width=".7"/>' +
-    '<path d="' + g + '" fill="#4B5159"/><path d="' + s + '" fill="#BCC3CB"/><path d="' + d + '" fill="#2A2E33"/>' +
-    '<circle r="5.2" fill="#4B5159" stroke="#2A2E33" stroke-width=".6"/><circle r="2.7" fill="#C9CFD6"/><circle r="1.1" fill="#7A8594"/>';
-})();
-
-/* Kona N Line 18": ten slim gunmetal spokes twisted into a pinwheel, each forking near the
-   rim, a machined bright edge down one side, dark pockets, thin lip and a small cap. */
-var CAR_WHEEL = (function () {
-  var f = function (n) { return Math.round(n * 10) / 10; }, TAU = Math.PI * 2;
-  var Q = function (r, a) { return f(r * Math.sin(a)) + ' ' + f(-r * Math.cos(a)); };
-  var poly = function (p) { return 'M' + p.join(' L') + ' Z '; };
-  var g = '', s = '';
-  for (var i = 0; i < 10; i++) {
-    var a = i / 10 * TAU, t = 0.4, m = a + t * 0.5;
-    g += poly([Q(4.6, a - 0.22), Q(4.6, a + 0.22), Q(9.6, m + 0.13), Q(14.4, a + t + 0.2), Q(14.4, a + t + 0.06),
-      Q(11.8, m + 0.06), Q(14.4, a + t - 0.04), Q(14.4, a + t - 0.17), Q(9.6, m - 0.13)]);
-    s += poly([Q(5.2, a + 0.1), Q(5.2, a + 0.19), Q(9.6, m + 0.12), Q(14.2, a + t + 0.19), Q(14.2, a + t + 0.12), Q(9.6, m + 0.05)]);
-  }
-  var lug = '';
-  for (var j = 0; j < 5; j++) lug += '<circle cx="' + f(3.1 * Math.sin(j / 5 * TAU)) + '" cy="' + f(-3.1 * Math.cos(j / 5 * TAU)) + '" r=".45" fill="#23272C"/>';
-  return '<circle r="15.6" fill="#141619"/><circle r="15" fill="none" stroke="#8F979F" stroke-width="1.1"/><circle r="14.3" fill="#1C1F23"/>' +
-    '<path d="' + g + '" fill="#555C65"/><path d="' + s + '" fill="#C3C9D0"/>' +
-    '<circle r="4.9" fill="#555C65" stroke="#2A2E33" stroke-width=".5"/>' + lug + '<circle r="1.8" fill="#C9CFD6"/><circle r=".8" fill="#6F7884"/>';
-})();
+var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+var ic = function (p) { return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>'; };
+var SK = {
+  warn: ic('<path d="M12 4l9 16H3zM12 10v4M12 17v.01"/>'),
+  share: ic('<path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/>'),
+  plus: ic('<path d="M12 5v14M5 12h14"/>')
+};
+/* On an overhead scaled to 900 tall: the rows the front and rear tires cover, and how far in
+   from the left they reach. The outer edge is read off the picture. */
+var TOP_TIRES = { truck: [[104, 244], [637, 782], 30], car: [[109, 257], [654, 802], 28] };
+/* What the Health sheet carries, and the sheets that follow the page when it re-renders. */
+var HEALTH = ['battery', 'coolant', 'trans', 'trim', 'codes', 'oil', 'since_clear', 'parked'];
+var LIVE_SHEETS = { item: 1, poster: 1, tire: 1, service: 1, health: 1, drives: 1, loglist: 1 };
+var SECTIONS = { service: 1, health: 1, drives: 1, loglist: 1 };
 
 
 function esc(s) {
@@ -578,12 +635,12 @@ class GaragePanel extends HTMLElement {
     super();
     this.attachShadow({ mode: 'open' });
     this._data = null;
-    this._zone = null;
     this._sheet = null;
     this._img = null;
     this._imgFor = null;
     this._lastKnown = {};
-    this._showAll = false;
+    this._wtab = null;              // the Service tab on a wide screen
+    this._top = null;               // the overhead picture, with its left edge row by row
     this._armed = null;
     this._err = '';
     /* Which vehicle: ?vehicle=<name or id> wins (the dashboard links that way), then the last one picked. */
@@ -639,7 +696,7 @@ class GaragePanel extends HTMLElement {
     var cur = this._data && this._data.vehicle;
     if (cur && hit && hit.entry_id === cur.entry_id) return;
     this._entry = hit ? hit.entry_id : want;
-    this._zone = null; this._showAll = false;
+    this._wtab = null;
     if (this._sheet) this._close();
     this._load();
   }
@@ -654,7 +711,7 @@ class GaragePanel extends HTMLElement {
     if (!document.getElementById('garage-font')) {
       var l = document.createElement('link');
       l.id = 'garage-font'; l.rel = 'stylesheet';
-      l.href = 'https://fonts.googleapis.com/css2?family=Geist:wght@200..700&display=swap';
+      l.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap';
       document.head.appendChild(l);
     }
     this.shadowRoot.innerHTML = '<style>' + CSS + '</style><div class="scroll"><div class="app" id="root"></div></div><div id="sheetwrap"></div><div id="toastwrap"></div>';
@@ -668,7 +725,13 @@ class GaragePanel extends HTMLElement {
       if (t && t.dataset && t.dataset.rfor) self._uploadReceipt(t);
     });
     this._bindScrub();
-    if (window.ResizeObserver) new ResizeObserver(function () { self._layoutPills(); }).observe(this._root);
+    /* A reading that lands mid-press must not swap the node out from under the finger. */
+    this.shadowRoot.addEventListener('pointerdown', function () { self._pressAt = Date.now(); });
+    var up = function () { self._pressAt = 0; };
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    /* The wide layout is a different arrangement, so crossing the line draws the page again. */
+    if (window.ResizeObserver) new ResizeObserver(function () { if (self._data && self._isWide() !== self._wide) self._render(); }).observe(this.shadowRoot.querySelector('.scroll'));
   }
 
   _soon() {
@@ -698,6 +761,7 @@ class GaragePanel extends HTMLElement {
     this._loadLastKnown();
     this._loadPark();
     this._loadMotion();
+    this._loadTop();
   }
 
   async _loadImage() {
@@ -751,7 +815,7 @@ class GaragePanel extends HTMLElement {
       var sp = parkSpans(h[v.battery_entity], h[t.audio], h[t.phone], t.place ? h[t.place] : [], Date.now())
         .filter(function (x) { return x[0] !== 'drive'; });
       this._parkNow = sp[sp.length - 1] || false;      // false: read, and no stop this week
-      this._paintTiles();
+      if (this._sheet && this._sheet.kind === 'health') this._renderSheet(true);
     } catch (e) { /* the tile stays hatched */ }
   }
 
@@ -793,55 +857,419 @@ class GaragePanel extends HTMLElement {
   }
 
   /* ------------------------------------------------------------------ render */
+
+  /* ---- The page: one screen per vehicle. One picture, then one number per card; everything
+     longer lives in a sheet. ---- */
+
+  /* What is left on an item as one number and its unit: whichever of miles and time is closer
+     once it is due, and a dash (never a zero) for one that was never logged. */
+  _left(i) {
+    if (!i || i.status === 'nolog') return { n: '—', u: 'no record', late: false };
+    var late = i.status === 'over' || i.status === 'soon';
+    if (UNIT === 'h') { var L = this._hlead(i); return { n: L.val, u: L.unit, late: late }; }
+    var pace = this._data.vehicle.pace || 30;
+    var byDay = i.days_left != null && (i.remaining == null || (late && i.remaining >= 0 && i.days_left * pace < i.remaining));
+    if (byDay) return { n: fmt(Math.abs(i.days_left)), u: i.days_left < 0 ? 'days over' : i.days_left === 1 ? 'day' : 'days', late: late };
+    if (i.remaining == null) return { n: '—', u: '', late: late };
+    return { n: fmt(Math.abs(i.remaining)), u: i.remaining < 0 ? 'mi over' : 'mi', late: late };
+  }
+
+  /* Logged items, the one to do first at the front. */
+  _byNeed() {
+    var pace = this._data.vehicle.pace || 30, self = this;
+    var key = function (i) {
+      if (UNIT === 'h') { var L = self._hlead(i); return -Math.max(L.hf || 0, L.tf || 0); }
+      return Math.min(i.remaining == null ? Infinity : i.remaining, i.days_left == null ? Infinity : i.days_left * pace);
+    };
+    return this._items().filter(function (i) { return i.status !== 'nolog'; }).sort(function (a, b) {
+      return RANK[a.status] - RANK[b.status] || (key(a) === key(b) ? a.n - b.n : key(a) - key(b));
+    });
+  }
+
+  /* A VISIT is what you would do on one trip: whatever is overdue goes first, and after that
+     anything due within 1,000 miles and 30 days of the last thing in the group joins it. */
+  _visits() {
+    var due = function (i) { return i.status === 'over' || i.status === 'soon'; };
+    var items = this._items().filter(function (i) { return i.status !== 'nolog' && (i.due_at != null || due(i)); })
+      .sort(function (a, b) { return (a.due_at == null ? -1 : a.due_at) - (b.due_at == null ? -1 : b.due_at) || a.n - b.n; });
+    var visits = [];
+    var over = items.filter(function (i) { return i.status === 'over'; });
+    if (over.length) visits.push({ over: true, at: over[0].due_at, items: over });
+    var dated = items.filter(function (i) { return i.status === 'soon' && i.due_at == null; });
+    if (dated.length) visits.push({ at: null, eta: dated[0].due_date, items: dated });
+    items.forEach(function (i) {
+      if (i.status === 'over' || i.due_at == null) return;
+      var last = visits[visits.length - 1];
+      var days = last && i.eta && last.eta ? (pd(i.eta) - pd(last.eta)) / 86400000 : 0;
+      if (last && !last.over && last.at != null && i.due_at - last.at <= 1000 && days <= 30) last.items.push(i);
+      else visits.push({ at: i.due_at, eta: i.eta, items: [i] });
+    });
+    visits.forEach(function (x) { x.items.sort(function (a, b) { return RANK[a.status] - RANK[b.status] || (a.remaining || 0) - (b.remaining || 0); }); });
+    return visits;
+  }
+
+  /* How far off a visit is. The overdue one is simply now. */
+  _visitLeft(x) {
+    if (x.over) return { n: 'Now', u: '' };
+    if (x.at == null) return { n: x.eta ? dmonth(x.eta) : 'Soon', u: '' };
+    var o = this._data.vehicle.odometer;
+    return o == null ? { n: fmt(x.at), u: 'mi' } : { n: fmt(Math.max(0, x.at - o)), u: 'mi' };
+  }
+
+  _tileAt(kind) {
+    var ts = (this._data && this._data.settings && this._data.settings.tiles) || [];
+    for (var i = 0; i < ts.length; i++) if (ts[i].kind === kind) return { t: ts[i], i: i };
+    return null;
+  }
+
+  _isWide() { var s = this.shadowRoot.querySelector('.scroll'); return !!s && s.clientWidth >= 1060; }
+
+  /* The live blocks: painted in place when a reading changes, so the page never re-renders
+     under a thumb. */
+  _live(key) { return '<span class="sk-live" data-live="' + key + '">' + this._liveHtml(key) + '</span>'; }
+
+  _liveHtml(key) {
+    var f = { right: this._lvRight, fuel: this._lvFuel, tires: this._lvTires, health: this._lvHealth, drives: this._lvDrives, mpg: this._lvMpg,
+      hbig: this._lvHealthBig, dbig: this._lvDrivesBig, coolant: this._lvCoolant, trans: this._lvTrans }[key];
+    return f ? f.call(this) : '';
+  }
+
+  _paintTiles() {
+    if (!this._root) return;
+    /* A node swapped under a finger loses its click. Wait the press out. */
+    if (this._pressAt && Date.now() - this._pressAt < 5000) return;
+    var self = this;
+    this._root.querySelectorAll('[data-live]').forEach(function (el) {
+      var h = self._liveHtml(el.dataset.live);
+      if (el._sig === undefined && el.innerHTML === h) { el._sig = h; return; }
+      if (el._sig === h) return;
+      el._sig = h; el.innerHTML = h;
+    });
+  }
+
+  _lvRight() {
+    var v = this._data.vehicle;
+    if (this._running()) return '<i class="sk-on"></i>Running';
+    var a = this._asOf ? ago(this._asOf) : '';
+    return !v.odometer_entity ? '' : a === 'now' || !a ? 'Parked' : 'Parked ' + a;
+  }
+
+  _head(v) {
+    var typed = !v.odometer_entity, sub, right = '';
+    if (UNIT === 'h') {
+      var se = this._seasonNow();
+      sub = '<span class="sk-sm' + (se.warn ? ' al' : '') + '">' + esc(se.label) + '</span>';
+    } else {
+      var t = v.odometer == null ? (typed ? 'No mileage yet' : 'No odometer reading yet') : fmt(v.odometer) + ' mi';
+      if (typed && v.odometer != null && v.odometer_as_of) t += ' · ' + dmonth(String(v.odometer_as_of).slice(0, 10));
+      sub = typed ? '<button class="sk-sm sk-odo" data-act="odo">' + esc(t) + '</button>' : '<span class="sk-sm">' + esc(t) + '</span>';
+      var pk = this._tileAt('parked');
+      right = pk ? '<button class="sk-sm sk-odo" data-act="tile" data-i="' + pk.i + '">' + this._live('right') + '</button>' : '<span class="sk-sm">' + this._live('right') + '</span>';
+    }
+    return '<header class="sk-hd"><div>' + sub + '<h1 class="sk-ttl">' + esc(v.name) + '</h1></div>' + right + '</header>';
+  }
+
+  _seasonNow() {
+    var se = (this._data.settings && this._data.settings.season) || [5, 9];
+    var m = new Date().getMonth() + 1, on = se[0] <= se[1] ? m >= se[0] && m <= se[1] : m >= se[0] || m <= se[1];
+    var w = this._items().find(function (i) { return i.id === 'winterize'; });
+    var fresh = w && w.last_date && (pd(today()) - pd(w.last_date)) / 86400000 < 330;
+    return { se: se, on: on, warn: !on && !!w && !fresh, label: on ? 'On the water' : w && !fresh ? 'Not winterized' : 'Stored' };
+  }
+
+  _season() {
+    var s = this._seasonNow(), se = s.se, d = new Date();
+    var pos = (d.getMonth() + (d.getDate() - 1) / 31) / 12 * 100;
+    var h = '';
+    for (var m = 1; m <= 12; m++) h += '<i class="' + ((se[0] <= se[1] ? m >= se[0] && m <= se[1] : m >= se[0] || m <= se[1]) ? 'on' : '') + '"></i>';
+    return '<section class="sk-card sk-season" role="img" aria-label="' + esc(s.label) + '. Season ' + MON[se[0] - 1] + ' to ' + MON[se[1] - 1] + '"><div class="cells">' + h +
+      '<b style="left:' + pos.toFixed(1) + '%"></b></div><div class="cells mo">' + MON.map(function (x) { return '<span>' + x[0] + '</span>'; }).join('') + '</div></section>';
+  }
+
+  _hero(v) {
+    var s = v.summary || {}, self = this, items = this._items();
+    var hs = (this._data.settings && this._data.settings.hotspots) || {}, zones = v.schedule.zones || {};
+    var spots = '';
+    Object.keys(zones).forEach(function (z) {
+      var pos = hs[z];
+      if (!pos || !self._img) return;
+      var due = items.filter(function (i) { return i.zone === z && (i.status === 'over' || i.status === 'soon'); });
+      /* Every zone opens its own items; only the ones that need something are marked. */
+      if (!items.some(function (i) { return i.zone === z; })) return;
+      var label = typeof zones[z] === 'string' ? zones[z] : z;
+      spots += '<button class="sk-hot' + (due.length ? ' due' : '') + '" style="left:' + pos[0] + '%;top:' + pos[1] + '%" data-act="zone" data-z="' + esc(z) + '" aria-label="' +
+        esc(label) + (due.length ? ', ' + due.length + ' need' + (due.length === 1 ? 's' : '') + ' attention' : '') + '"><i>' + due.length + '</i></button>';
+    });
+    var need = s.over || s.soon;
+    var h = '<section class="sk-card sk-hero"><div class="sk-veh">' +
+      (need ? '<button class="sk-over" data-act="service">' + SK.warn + (s.over ? s.over + ' overdue' : s.soon + ' soon') + '</button>' : '') +
+      (this._img ? '<div class="sk-pic"><img src="' + this._img + '" alt="' + esc(v.name) + '">' + spots + '</div>' : '<div class="sk-noimg">' + this._glyph() + '</div>') + '</div><div class="sk-row">';
+    var lead = this._byNeed()[0], late = lead && (lead.status === 'over' || lead.status === 'soon');
+    var log = '<button class="sk-solid" data-act="log"' + (late ? ' data-n="' + lead.n + '"' : '') + '>' + SK.plus + 'Log</button>';
+    if (UNIT === 'h') {
+      h += '<div class="sk-grow"><span class="sk-n3">' + (v.odometer == null ? '—' : esc(du(v.odometer))) + '<span class="sk-u">h</span></span></div>' +
+        '<button class="sk-soft" data-act="odo">' + SK.plus + 'Hours</button>' + log.replace(SK.plus, '');
+    } else if (this._fresh0() || !lead) {
+      h += '<div class="sk-grow"><span class="sk-n3">' + (s.nolog || 0) + '</span><span class="sk-lab">never logged</span></div>' +
+        (s.nolog ? '<button class="sk-soft" data-act="catchup">Catch up</button>' : '') + log;
+    } else {
+      var L = this._left(lead);
+      h += '<button class="sk-grow sk-lead' + (L.late ? ' al' : '') + '" data-act="item" data-n="' + lead.n + '"><span class="sk-n3">' + esc(L.n) + '<span class="sk-u">' + esc(L.u) + '</span></span><span class="sk-lab">' + esc(lead.name) + '</span></button>' + log;
+    }
+    return h + '</div></section>';
+  }
+
+  /* The tank as a tank: it fills from the bottom, and no reading is a dashed outline. */
+  _tank(pc, label, h, late) {
+    if (pc == null) return '<span class="sk-tank none" style="height:' + h + 'px"><b>—</b></span>';
+    return '<span class="sk-tank' + (late ? ' late' : '') + '" style="height:' + h + 'px"><i style="height:' + Math.max(3, Math.min(100, pc)).toFixed(0) + '%"></i><b>' + label + '</b></span>';
+  }
+
+  _fuelNow() {
+    var v = this._data.vehicle, e = v.economy || {};
+    var r = v.fuel_entity ? this._reading(v.fuel_entity) : null;
+    if (!r && e.litres != null) r = { v: e.litres, live: false, at: e.as_of };
+    if (!r || !v.tank_l) return null;
+    var gal = r.v / 3.78541, mpg = e.mpg || (e.range_basis === 'assumed' ? (this._data.settings || {}).mpg : null);
+    return { pc: Math.max(0, Math.min(100, r.v / v.tank_l * 100)), rng: mpg ? Math.round(gal * mpg / 10) * 10 : null, est: !e.mpg };
+  }
+
+  _lvFuel() {
+    var f = this._fuelNow();
+    return this._tank(f && f.pc, f ? Math.round(f.pc) + '%' : '', 104, f && f.pc < 12) +
+      '<span class="sk-lab">' + (!f ? 'No reading' : f.rng == null ? 'Fuel' : (f.est ? '≈ ' : '') + fmt(f.rng) + ' mi') + '</span>';
+  }
+
+  /* The overhead picture with the tires that matter painted over it. The outlines come from the
+     picture itself (see _loadTop); without a picture a plain drawing stands in for it. */
+  _over(H, marks) {
+    var body = ((this._data.settings || {}).tires || {}).body === 'car' ? 'car' : 'truck';
+    var T = TOP_TIRES[body], t = this._top && this._top.L ? this._top : null, w = t ? t.w : 400;
+    var P = ['fl', 'fr', 'rl', 'rr'];
+    var shape = function (j) {
+      var r = T[j < 2 ? 0 : 1], right = j % 2 === 1, pts = [];
+      var x = function (q) { return right ? w - q : q; };
+      if (!t) return 'M' + x(34) + ' ' + r[0] + 'H' + x(T[2] + 34) + 'V' + r[1] + 'H' + x(34) + 'Z';
+      for (var y = r[0]; y < r[1]; y += 6) pts.push([Math.min(t.L[y], T[2]), y]);
+      pts.push([Math.min(t.L[r[1]], T[2]), r[1]], [T[2], r[1]], [T[2], r[0]]);
+      return 'M' + pts.map(function (q) { return x(q[0]).toFixed(1) + ' ' + q[1]; }).join('L') + 'Z';
+    };
+    var h = '<span class="sk-top" style="height:' + H + 'px;width:' + Math.round(H * w / 900) + 'px">' + (t ? '<img src="' + t.url + '" alt="">' : '') +
+      '<svg viewBox="0 0 ' + w + ' 900" aria-hidden="true">';
+    if (!t) {
+      h += P.map(function (p, j) { return '<path d="' + shape(j) + '" fill="var(--ink3)"/>'; }).join('') +
+        '<rect x="48" y="24" width="304" height="852" rx="90" fill="var(--truck)"/><path d="M84 300q116-56 232 0l-22 96H106Z" fill="var(--glass)"/>' +
+        '<path d="' + (body === 'car' ? 'M104 700h192l22 70q-118 40-236 0Z' : 'M106 520h188v44H106Z') + '" fill="var(--glass)"/>';
+    }
+    P.forEach(function (p, j) {
+      if (marks[p]) h += '<path d="' + shape(j) + '" fill="var(--' + (marks[p] === 'low' ? 'al' : 'tank') + ')" stroke="var(--' + (marks[p] === 'low' ? 'al' : 'tank') + ')" stroke-width="' + (H < 150 ? 14 : 5) + '" stroke-linejoin="round" opacity=".72"/>';
+    });
+    return h + '</svg></span>';
+  }
+
+  /* Where each axle sits on the overhead, as a share of its height. */
+  _axle(p) {
+    var T = TOP_TIRES[((this._data.settings || {}).tires || {}).body === 'car' ? 'car' : 'truck'], r = T[p[0] === 'f' ? 0 : 1];
+    return (r[0] + r[1]) / 1800;
+  }
+
+  _tireMarks() {
+    var t = this._data.vehicle.tires || {}, self = this, m = {};
+    ['fl', 'fr', 'rl', 'rr'].forEach(function (p) { var s = self._tireState(t, p); if (s === 'low' || s === 'flat') m[p] = 'low'; });
+    return m;
+  }
+
+  _lvTires() {
+    var t = this._data.vehicle.tires || {}, self = this, marks = this._tireMarks(), P = ['fl', 'fr', 'rl', 'rr'];
+    var any = P.some(function (p) { return t.now && t.now[p]; }), flat = (t.flat || []).length;
+    return '<span class="sk-quad">' + this._over(104, marks) + P.map(function (p) {
+      var r = t.now && t.now[p];
+      return '<b class="sk-n2' + (marks[p] ? ' al' : '') + '" style="' + (p[1] === 'l' ? 'left' : 'right') + ':0;top:' + (self._axle(p) * 104).toFixed(0) + 'px">' + (r ? Math.round(r.psi) : '—') + '</b>';
+    }).join('') + '</span><span class="sk-lab' + (Object.keys(marks).length ? ' al' : '') + '">' + (!any ? 'No reading' : flat ? 'Flat' : Object.keys(marks).length ? 'Low' : 'psi') + '</span>';
+  }
+
+  _gauges(v) {
+    var f = this._tileAt('fuel'), t = v.tires && v.tires.configured, marks = t ? Object.keys(this._tireMarks()) : [];
+    if (!f && !t) return '';
+    return '<div class="sk-two">' +
+      (f ? '<button class="sk-card sk-g" data-act="tile" data-i="' + f.i + '" aria-label="Fuel">' + this._live('fuel') + '</button>' : '') +
+      (t ? '<button class="sk-card sk-g" data-act="tire" data-pos="' + (marks[0] || 'fl') + '" aria-label="Tires">' + this._live('tires') + '</button>' : '') + '</div>';
+  }
+
+  /* The road ahead: here on the left, the next visits along it. Each stop is a trip, its number
+     how many things to do on it. */
+  _road(v) {
+    var vs = this._fresh0() || v.odometer == null ? [] : this._visits().filter(function (x) { return x.over || x.at != null; }).slice(0, 4);
+    if (!vs.length) return '<button class="sk-card sk-roadcard" data-act="service" aria-label="Service. Nothing to place on the road yet"><span class="sk-hatch" style="height:52px"></span></button>';
+    var d = vs.map(function (x) { return x.over ? 0 : Math.max(0, x.at - v.odometer); }), max = Math.max.apply(null, d.concat([1])), gap = 25, n = vs.length, prev = -5;
+    var pos = d.map(function (x, k) {
+      prev = Math.min(Math.max(x / max * 100, prev + gap), 100 - (n - 1 - k) * gap);
+      return n > 1 && k === n - 1 ? 100 : prev;
+    });
+    var self = this;
+    return '<button class="sk-card sk-roadcard" data-act="service" aria-label="Service"><span class="sk-road"><i class="ln"></i><i class="me"></i>' + vs.map(function (x, k) {
+      var L = self._visitLeft(x);
+      return '<span class="st' + (x.over ? ' sk-od' : '') + (pos[k] === 100 ? ' r' : '') + '" style="left:' + pos[k].toFixed(1) + '%"><i>' + x.items.length + '</i>' + esc(L.n) + (L.u && k === (vs[0].over ? 1 : 0) ? ' ' + L.u : '') + '</span>';
+    }).join('') + '</span></button>';
+  }
+
+  /* ---- The small tiles ---- */
+
+  _restVolts() {
+    var v = this._data.vehicle, own = this._tileAt('battery');
+    if (this._running()) { var c = this._reading((own && own.t.entity) || v.battery_entity) || this._reading(v.battery_entity); return c ? { v: c.v, charging: true } : null; }
+    /* At rest means engine off: 13 V and up is the alternator, not the battery. */
+    var rs = (v.rest || []).filter(function (x) { return x.v < 13.0; }), l = rs[rs.length - 1];
+    if (l) return { v: l.v };
+    var r = this._reading(v.battery_entity);
+    return r ? { v: r.v } : null;
+  }
+
+  /* undefined when neither sensor answers: not the same as no codes. */
+  _codesNow() {
+    var c = this._tileAt('codes');
+    if (!c) return null;
+    var mil = this._reading(c.t.mil), cnt = this._reading(c.t.count);
+    if (!mil && !cnt) return { n: null, on: false };
+    var n = cnt ? Math.round(cnt.v) : null;
+    return { n: n, on: !!(mil && mil.v >= 1) || n > 0 };
+  }
+
+  _hasHealth() { var self = this; return HEALTH.some(function (k) { return self._tileAt(k); }); }
+
+  _lvHealth() {
+    var c = this._codesNow(), b = this._restVolts();
+    if (c && c.on) return '<span class="sk-n2 al">' + (c.n || 'On') + '<span class="sk-u">' + (c.n ? c.n === 1 ? 'code' : 'codes' : '') + '</span></span>';
+    return '<span class="sk-n2' + (b && b.v < 12.2 ? ' al' : '') + '">' + (b ? b.v.toFixed(1) + '<span class="sk-u">V</span>' : '—') + '</span>';
+  }
+
+  _score() {
+    var mo = this._motion(), r = mo && mo.records;
+    if (mo === undefined) return undefined;
+    return r && r.drives && r.smooth != null ? r.smooth : null;
+  }
+
+  _lvDrives() { var s = this._score(); return '<span class="sk-n2">' + (s === undefined ? '…' : s === null ? '—' : s) + '</span>'; }
+  _lvMpg() { var e = this._data.vehicle.economy || {}; return '<span class="sk-n2">' + (e.mpg == null ? '—' : e.mpg.toFixed(1)) + '</span>'; }
+
+  _temp(kind) {
+    var c = this._tileAt(kind), r = c && this._reading(c.t.entity);
+    return r ? { f: r.unit === '°F' ? r.v : r.v * 9 / 5 + 32, live: r.live } : null;
+  }
+  _lvTemp(kind) { var t = this._temp(kind); return '<span class="sk-n2' + (t && t.f > 235 ? ' al' : '') + '">' + (t ? Math.round(t.f) + '°' : '—') + '</span>'; }
+  _lvCoolant() { return this._lvTemp('coolant'); }
+  _lvTrans() { return this._lvTemp('trans'); }
+
+  _mini(act, inner, label) { return '<button class="sk-tile" data-act="' + act + '">' + inner + '<span class="sk-lab">' + esc(label) + '</span></button>'; }
+
+  _minis(v, log) {
+    var h = [], ec = this._tileAt('economy');
+    if (UNIT === 'h') {
+      h.push(this._mini('service', '<span class="sk-n2">' + this._items().length + '</span>', 'Service'));
+    } else {
+      if (this._hasHealth()) h.push(this._mini('health', this._live('health'), 'Health'));
+      if (this._tileAt('driving')) h.push(this._mini('drives', this._live('drives'), 'Drives'));
+      if (ec) h.push(this._mini('tile" data-i="' + ec.i, this._live('mpg'), 'mpg'));
+    }
+    h.push(this._mini('loglist', '<span class="sk-n2">' + log.length + '</span>', 'Log'));
+    return '<div class="sk-tiles" style="grid-template-columns:repeat(' + h.length + ',minmax(0,1fr))">' + h.join('') + '</div>';
+  }
+
+  /* ---- Rows ---- */
+
+  _sline(i) {
+    var L = this._left(i), nolog = i.status === 'nolog', bars = '';
+    var bar = function (f, dim) { return '<span class="sk-life' + (dim ? ' dim' : '') + '"><i style="width:' + Math.max(2, Math.min(100, (f || 0) * 100)).toFixed(0) + '%"></i></span>'; };
+    if (nolog) bars = '<span class="sk-life none"></span>';
+    else if (UNIT === 'h') {
+      var H = this._hlead(i), a = H.lead === 'h' ? H.hf : H.tf, b = H.lead === 'h' ? H.tf : H.hf;
+      bars = bar(a) + (b != null ? bar(b, true) : '');
+    } else bars = bar(L.u.indexOf('day') === 0 && i.months ? 1 - i.days_left / (i.months * 30.44) : i.interval && i.remaining != null ? (i.interval - i.remaining) / i.interval : i.months && i.days_left != null ? 1 - i.days_left / (i.months * 30.44) : 0);
+    var u = { hours: 'h', months: 'mo' }[L.u] || L.u;
+    return '<button class="sk-li' + (L.late ? ' late' : '') + '" data-act="item" data-n="' + i.n + '"><span class="sk-grow"><b>' + esc(i.name) + '</b>' + bars + '</span><span class="m">' + esc(L.n) + (nolog ? '' : ' <span class="sk-x">' + esc(u) + '</span>') + '</span></button>';
+  }
+
+  _hrows() {
+    var rows = this._byNeed(), wide = this._isWide(), self = this;
+    if (!rows.length) return '<section class="sk-card"><div class="sk-row" style="margin:0"><div class="sk-grow"><span class="sk-n3">' + this._items().length + '</span><span class="sk-lab">never logged</span></div><button class="sk-soft" data-act="catchup">Catch up</button></div></section>';
+    return '<section class="sk-card sk-list">' + rows.slice(0, wide ? 8 : 3).map(function (i) { return self._sline(i); }).join('') + '</section>';
+  }
+
+  _logRows(log, max) {
+    var rows = log.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || '') || (b.odometer || 0) - (a.odometer || 0); });
+    var sched = this._data.vehicle.schedule.items, rcs = this._data.receipts || {};
+    var short = function (n) { var it = sched.find(function (x) { return x.n === n; }); return it ? it.short : '#' + n; };
+    var BY = { dealer: 'dealer', shop: 'shop' };
+    if (!rows.length) return '<div class="emptylog"><b>Nothing logged yet</b></div>';
+    return rows.slice(0, max || rows.length).map(function (e) {
+      var rc = (rcs[e.id] || []).length;
+      var meta = [e.odometer == null ? '—' : du(e.odometer) + (UNIT === 'h' ? ' h' : ''), BY[e.by] || '', e.edited ? 'edited' : ''].filter(Boolean).join(' · ');
+      return '<button class="sk-li" data-act="edit" data-id="' + esc(e.id) + '"><span class="sk-when"><b>' + esc(dyear(e.date)) + '</b><span>' + esc(meta) + '</span></span><span class="sk-grow sk-its">' +
+        esc((e.items || []).map(function (i) { return short(i.n); }).join(', ')) + '</span>' + (rc ? '<span class="rmark" title="' + rc + (rc === 1 ? ' receipt' : ' receipt pages') + '">' + I.receipt + '</span>' : '') + '</button>';
+    }).join('');
+  }
+
+  /* ---- The page itself ---- */
+
+  _page(v, log) {
+    var h = UNIT === 'h';
+    if (!this._isWide()) {
+      return '<div class="sk-page' + (h ? ' hrs' : '') + '">' + this._hero(v) + (h ? this._season() + this._hrows() : this._gauges(v) + this._road(v)) + this._minis(v, log) + '</div>';
+    }
+    var logc = '<section class="sk-card sk-fill"><div class="sk-ch"><button class="sk-ct" data-act="loglist">Log</button><span class="sk-n2">' + log.length + '</span></div><div class="sk-list">' + this._logRows(log, 6) + '</div></section>';
+    if (h) return '<div class="sk-page wide two"><div class="sk-col">' + this._hero(v) + this._season() + '</div><div class="sk-col">' + this._hrows() + this._minis(v, log) + '</div></div>';
+    var ec = this._tileAt('economy'), pc = this._tileAt('pace'), co = this._tileAt('coolant'), tr = this._tileAt('trans');
+    var t = function (c, inner, label) { return c ? '<button class="sk-tile" data-act="tile" data-i="' + c.i + '">' + inner + '<span class="sk-lab">' + label + '</span></button>' : ''; };
+    return '<div class="sk-page wide"><div class="sk-col">' + this._hero(v) + this._gauges(v) + '</div><div class="sk-col"><section class="sk-card">' +
+      this._serviceBody({ tab: this._wtab }, true) + '</section>' + logc + '</div><div class="sk-col">' +
+      (this._hasHealth() ? '<button class="sk-card sk-g" data-act="health" aria-label="Health">' + this._live('hbig') + '</button>' : '') +
+      (this._tileAt('driving') ? '<button class="sk-card sk-g" data-act="drives" aria-label="Drives">' + this._live('dbig') + '</button>' : '') +
+      '<div class="sk-tiles two">' + t(ec, this._live('mpg'), 'mpg') + t(pc, '<span class="sk-n2">' + (v.pace == null ? '—' : fmt(v.pace)) + '</span>', 'mi a day') + t(co, this._live('coolant'), 'Coolant') + t(tr, this._live('trans'), 'Transmission') + '</div></div></div>';
+  }
+
   _render() {
     if (!this._root) return;
-    var d = this._data;
     this._houseBar();
-    if (!d) {
-      this._root.innerHTML = (this._err ? '<div class="banner">' + esc(this._err) + '</div>' : '');
-      return;
-    }
-    if (!d.vehicle) {
-      this._root.innerHTML = '<div class="title"><h1>Garage</h1></div><div class="card">Add a vehicle under Settings → Devices &amp; services → Garage.</div>';
-      return;
-    }
-    var v = d.vehicle;
+    var d = this._data, v = d && d.vehicle;
+    if (!d) { this._root.innerHTML = this._err ? '<div class="banner">' + esc(this._err) + '</div>' : ''; return; }
+    if (!v) { this._root.innerHTML = '<h1 class="sk-ttl">Garage</h1><div class="sk-card" style="margin-top:14px">Add a vehicle under Settings → Devices &amp; services → Garage.</div>'; return; }
     UNIT = (v.schedule && v.schedule.unit) || 'mi';
     var src = this._hass.states[v.odometer_entity];
-    var live = this._running();
     /* The stored date first: a Home Assistant restart re-stamps last_updated, and a truck
        that has sat for three days would read as parked since the restart. */
     var asOf = v.odometer_as_of || (src && num(src) !== null ? src.last_updated : null);
-    var html = '';
-    if (UNIT === 'h') {
-      /* Engine hours, typed off the gauge: the hero carries the reading, so the title is just the name. */
-      html += '<div class="title"><h1>' + esc(v.name) + '</h1></div>';
-    } else if (v.odometer_entity) {
-      html += '<div class="title"><h1>' + esc(v.name) + '</h1><div class="odo">' + I.odo + (v.odometer == null ? 'No odometer reading yet' : fmt(v.odometer) + ' mi') +
-        '<span class="live' + (live ? '' : ' off') + '" title="' + (live ? 'Running' : 'Parked') + '"></span>' +
-        (!live && asOf ? '<span class="mini">parked ' + esc(ago(asOf)) + '</span>' : '') + '</div></div>';
-    } else {
-      /* No sensor: the mileage is whatever was last typed in (or logged), dated, never a guess. */
-      html += '<div class="title"><h1>' + esc(v.name) + '</h1><div class="odo">' + I.odo + (v.odometer == null ? 'No mileage yet' : fmt(v.odometer) + ' mi') +
-        (v.odometer != null && v.odometer_as_of ? '<span class="mini">as of ' + esc(dmonth(String(v.odometer_as_of).slice(0, 10))) + '</span>' : '') +
-        '<button class="odobtn" data-act="odo">' + (v.odometer == null ? 'Add mileage' : 'Update') + '</button></div></div>';
-    }
-    if (this._err) html += '<div class="banner">' + esc(this._err) + '</div>';
-    if (v.error) html += '<div class="banner">' + esc(v.error) + '</div>';
-    else if (v.storage && v.storage.mounted === false) html += '<div class="banner">The garage folder isn\'t mounted, so nothing can be logged right now.</div>';
-    if (UNIT === 'h') {
-      html += '<div class="cols"><div class="col">' + this._hhero(v) + this._season(v) + '</div><div class="col">' +
-        this._hlist(v) + this._logCard(d.log || []) + '</div></div>';
-    } else {
-      html += '<div class="cols"><div class="col">' + this._hero(v) + this._tiresCard(v) + this._tiles() + this._road(v) + '</div><div class="col">' +
-        this._list(v) + this._logCard(d.log || []) + '</div></div>';
-    }
-    var y = this.shadowRoot.querySelector('.scroll').scrollTop;
-    this._root.innerHTML = html;
-    this.shadowRoot.querySelector('.scroll').scrollTop = y;
-    this._paintTiles();
-    this._layoutPills();
-    if (this._sheet && (this._sheet.kind === 'item' || this._sheet.kind === 'poster' || this._sheet.kind === 'tire')) this._renderSheet(true);
+    this._asOf = asOf;
+    var bad = this._err || v.error || (v.storage && v.storage.mounted === false ? 'The garage folder isn\'t mounted, so nothing can be logged right now.' : '');
+    var sc = this.shadowRoot.querySelector('.scroll'), y = sc ? sc.scrollTop : 0;
+    this._wide = this._isWide();
+    this._root.classList.toggle('wide', this._wide);
+    this._root.innerHTML = this._head(v) + (bad ? '<div class="banner">' + esc(bad) + '</div>' : '') + this._page(v, d.log || []);
+    if (sc) sc.scrollTop = y;
+    if (this._sheet && LIVE_SHEETS[this._sheet.kind]) this._renderSheet(true);
+  }
+
+  /* The overhead for the tire card, and the left edge of the vehicle on every row of it: the
+     tire outlines are cut from that edge, so they fit whichever picture is in the folder. */
+  async _loadTop() {
+    var v = this._data && this._data.vehicle;
+    if (!v || !v.tires || !v.tires.configured || this._topFor === v.entry_id) return;
+    var id = this._topFor = v.entry_id;
+    this._top = null;
+    try {
+      var r = await this._hass.fetchWithAuth('/api/garage/' + id + '/image?top=1');
+      if (!r.ok) return;
+      var url = URL.createObjectURL(await r.blob()), im = new Image();
+      await new Promise(function (ok, no) { im.onload = ok; im.onerror = no; im.src = url; });
+      var w = Math.round(im.naturalWidth * 900 / im.naturalHeight), c = document.createElement('canvas');
+      c.width = w; c.height = 900;
+      var x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(im, 0, 0, w, 900);
+      var px = x.getImageData(0, 0, w, 900).data, L = [];
+      for (var y = 0; y < 900; y++) { var q = 0; while (q < w && px[(y * w + q) * 4 + 3] < 128) q++; L.push(q); }
+      if (this._topFor !== id) return;
+      this._top = { url: url, w: w, L: L };
+      this._render();
+    } catch (e) { /* the drawing stays */ }
   }
 
   /* The house bar: Home, one tab per vehicle, Apps. A tab's badge is that vehicle's overdue
@@ -850,7 +1278,7 @@ class GaragePanel extends HTMLElement {
     if (!this.isConnected || !window.PurdyHouse) return;
     var self = this, d = this._data, vs = (d && d.vehicles) || [], dark = this.hasAttribute('dark');
     var o = {
-      root: this.shadowRoot, hass: this._hass, dark: dark, accent: dark ? '#8EA9C6' : '#46617E', surface: dark ? '#131925' : '#FFFFFF', z: 20,
+      root: this.shadowRoot, hass: this._hass, dark: dark, accent: dark ? '#8EA9C6' : '#46617E', surface: dark ? '#131A26' : '#FFFFFF', z: 20,
       current: d && d.vehicle && d.vehicle.entry_id,
       tabs: vs.map(function (x) {
         var over = (x.summary || {}).over;
@@ -871,7 +1299,7 @@ class GaragePanel extends HTMLElement {
     }
     this._entry = id;
     try { localStorage.setItem('garage.vehicle', id); } catch (e2) { /* per-device nicety only */ }
-    this._zone = null; this._showAll = false; this._showGood = false; this._showNolog = false; this._stop = null;
+    this._wtab = null;
     if (this._sheet) this._close();
     this._load();
   }
@@ -880,104 +1308,8 @@ class GaragePanel extends HTMLElement {
   _item(n) { return this._items().find(function (s) { return s.n === n; }); }
   _sched(n) { return this._data.vehicle.schedule.items.find(function (s) { return s.n === n; }); }
 
-  _hero(v) {
-    var s = v.summary || {};
-    var hs = (this._data.settings && this._data.settings.hotspots) || {};
-    var zones = v.schedule.zones || {};
-    var items = this._items();
-    var sel = this._zone;
-    var spots = '', pills = '';
-    var self = this;
-    Object.keys(zones).forEach(function (z) {
-      var pos = hs[z];
-      if (!pos || !self._img) return;
-      var its = items.filter(function (i) { return i.zone === z; });
-      if (!its.length) return;
-      var worst = its.reduce(function (a, b) { return RANK[b.status] < RANK[a] ? b.status : a; }, 'ok');
-      var due = its.filter(function (i) { return i.status !== 'ok'; }).length;
-      /* A dot for every zone made the good and the never-logged ones unreadable noise: only
-         what needs doing (or the zone you picked) is marked on the picture. */
-      if (worst !== 'over' && worst !== 'soon' && sel !== z) return;
-      spots += '<button class="hs ' + worst + (sel === z ? ' sel' : '') + '" style="left:' + pos[0] + '%;top:' + pos[1] + '%" data-act="zone" data-z="' + esc(z) +
-        '" aria-pressed="' + (sel === z) + '" aria-label="' + esc(zones[z]) + ', ' + due + ' need attention"><i></i></button>';
-      /* Only what needs doing is named on the photo (plus the one you picked); a name on every dot is a parts diagram. */
-      if (worst === 'over' || worst === 'soon' || sel === z) {
-        pills += '<button class="pill ' + worst + '" data-act="zone" data-z="' + esc(z) + '" data-x="' + pos[0] + '" data-y="' + pos[1] + '" tabindex="-1" aria-hidden="true"><i></i>' +
-          esc(zones[z]) + (due > 1 ? ' · ' + due : '') + '</button>';
-      }
-    });
-    var pair = function (n, l, c, minor) { return '<span class="bn' + (minor ? ' minor' : '') + '"><span class="n ' + c + '">' + esc(n) + '</span><span class="l">' + esc(l) + '</span></span>'; };
-    var byRank = function (a, b) { return RANK[a.status] - RANK[b.status] || (a.remaining == null ? 0 : a.remaining) - (b.remaining == null ? 0 : b.remaining); };
-    var big, chips;
-    var fresh0 = this._fresh0();
-    if (sel && zones[sel]) {
-      var its = items.filter(function (i) { return i.zone === sel; }).sort(byRank);
-      var due = its.filter(function (i) { return i.status !== 'ok'; });
-      big = pair(due.length, zones[sel], due.length ? 'c-' + due[0].status : 'c-ok');
-      chips = its;
-    } else if (s.over || s.soon) {
-      big = (s.over ? pair(s.over, 'overdue', 'c-over') : '') + (s.soon ? pair(s.soon, 'soon', 'c-soon', !!s.over) : '');
-      /* No chips: the map's next visits and the list already name these, a third time is noise. */
-      chips = [];
-    } else if (fresh0) {
-      /* Nothing has a record yet (a new vehicle): not "all good", and not "6,750 mi to Plugs"
-         either, which only means plugs are the first item whose due point is known. */
-      big = pair(s.nolog, 'never logged', 'c-nolog');
-      chips = [];
-    } else {
-      big = pair(s.next ? fmt(s.next.remaining) : '—', s.next ? 'mi to ' + s.next.short : 'all good', 'c-ok');
-      chips = [];
-    }
-    var chipHtml = chips.map(function (i) {
-      return '<button class="ichip" data-act="item" data-n="' + i.n + '"><span class="nb ' + i.status + '">' + i.n + '</span>' + esc(i.short) + '</button>';
-    }).join('');
-    var pic = this._img ? '<img src="' + this._img + '" alt="' + esc(v.name) + '">' : '<div class="noimg">' + this._glyph() + '</div>';
-    return '<section class="card hero"><div class="garage">' + pic + spots + pills + '</div><div class="herobody">' +
-      '<div class="bignum">' + big + '</div>' +
-      (chipHtml ? '<div class="chips">' + chipHtml + '</div>' : '') +
-      (!sel && fresh0
-        ? '<div class="btns" style="grid-template-columns:1fr 1fr"><button class="pri" data-act="catchup">Catch up</button><button class="sec" data-act="log">' + I.plus + 'Log service</button></div>'
-        : '<button class="pri" data-act="log">' + I.plus + 'Log service</button>') + '</div></section>';
-  }
-
   /* ------------------------------------------------------------------ hours (jet ski)
      No dongle and no road: the hero is the picture and the hour meter, typed off the gauge. */
-  _hhero(v) {
-    var pic = this._img ? '<img src="' + this._img + '" alt="' + esc(v.name) + '">' : '<div class="noimg">' + this._glyph() + '</div>';
-    var h = v.odometer;
-    return '<section class="card hero hhero"><div class="garage">' + pic + '</div><div class="herobody">' +
-      '<div class="hmeter"><span class="eyebrow">Hour meter</span><b>' + (h == null ? '—' : esc(du(h)) + '<small>h</small>') + '</b>' +
-      (h != null && v.odometer_as_of ? '<span class="mini">as of ' + esc(dmonth(String(v.odometer_as_of).slice(0, 10))) + '</span>' : '') + '</div>' +
-      '<div class="hb"><button data-act="odo" aria-label="Log hours">' + I.plus + 'Hours</button><button class="go" data-act="log">Log</button></div></div></section>';
-  }
-
-  /* The year as a strip: the months it is on the water (settings "season", default May–September),
-     a tick where it was last winterized, and today. Out of season it reads Stored once winterized. */
-  _season(v) {
-    var se = (this._data.settings && this._data.settings.season) || [5, 9];
-    var a = Math.max(1, Math.min(12, +se[0] || 5)), b = Math.max(a, Math.min(12, +se[1] || 9));
-    var now = new Date(), m = now.getMonth() + 1;
-    var w = this._items().find(function (i) { return i.id === 'winterize'; });
-    var wd = w && w.last_date ? pd(w.last_date) : null;
-    var fresh = wd && (now - wd) < 330 * 86400000;
-    var inSeason = m >= a && m <= b;
-    var word = inSeason ? 'On the water' : fresh ? 'Stored' : 'Not winterized';
-    var W = 354, cx = function (mo) { return 15 + (mo - 1) * (W - 30) / 11; };
-    var svg = '<svg viewBox="0 0 354 58" role="img" aria-label="Season ' + a + ' to ' + b + (fresh ? ', winterized ' + esc(dshort(w.last_date)) : '') + '">' +
-      '<rect x="0" y="18" width="354" height="12" rx="6" fill="var(--track)"/>' +
-      '<rect x="' + (cx(a) - 12).toFixed(1) + '" y="18" width="' + (cx(b) - cx(a) + 24).toFixed(1) + '" height="12" rx="6" fill="color-mix(in srgb,var(--cav) 55%,transparent)"/>';
-    if (fresh) {
-      var wx = cx(wd.getMonth() + 1);
-      svg += '<circle cx="' + wx.toFixed(1) + '" cy="24" r="7" fill="var(--cav)"/><path d="M' + (wx - 3.5).toFixed(1) + ' 24l2.5 2.5 4.5-5" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
-    }
-    var tx = cx(m);
-    svg += '<line x1="' + tx.toFixed(1) + '" y1="8" x2="' + tx.toFixed(1) + '" y2="40" stroke="var(--ink)" stroke-width="2"/><circle cx="' + tx.toFixed(1) + '" cy="8" r="3" fill="var(--ink)"/>';
-    'JFMAMJJASOND'.split('').forEach(function (c, i) {
-      svg += '<text x="' + cx(i + 1).toFixed(1) + '" y="54" text-anchor="middle" font-size="10.5" font-weight="' + (i + 1 === m ? 700 : 600) + '" fill="' + (i + 1 === m ? 'var(--ink)' : 'var(--ink3)') + '">' + c + '</text>';
-    });
-    svg += '</svg>';
-    return '<section class="card season"><div class="sh"><span class="eyebrow">Season</span><b' + (!inSeason && !fresh ? ' class="warn"' : '') + '>' + word + '</b></div>' + svg + '</section>';
-  }
 
   /* Hours OR months, whichever comes first: each row shows the closer one, and both bars,
      the leading one solid. Never-logged items fold into one row with Catch up. */
@@ -997,244 +1329,16 @@ class GaragePanel extends HTMLElement {
     return { lead: lead, hf: hf, tf: tf, val: val, unit: unit };
   }
 
-  _hlist(v) {
-    var items = this._items();
-    var live = items.filter(function (i) { return i.status !== 'nolog'; });
-    var never = items.filter(function (i) { return i.status === 'nolog'; });
-    var self = this;
-    live.sort(function (a, b) {
-      var la = self._hlead(a), lb = self._hlead(b);
-      var fa = Math.max(la.hf || 0, la.tf || 0), fb = Math.max(lb.hf || 0, lb.tf || 0);
-      return RANK[a.status] - RANK[b.status] || fb - fa || a.n - b.n;
-    });
-    var pct = function (f) { return Math.max(3, Math.min(100, (f || 0) * 100)).toFixed(0); };
-    var html = '<section class="card list hlist" aria-label="Service items"><div class="hd"><span class="ico">' + I.list + '</span><span class="t">Service</span></div><div style="margin-top:4px">';
-    live.forEach(function (i) {
-      var L = self._hlead(i), cls = i.status === 'ok' ? '' : ' ' + i.status;
-      var bars = '';
-      if (i.months) bars += '<span title="Time"><i class="' + (L.lead === 't' ? 'lead' + cls : '') + '" style="width:' + pct(L.tf) + '%"></i></span>';
-      if (i.interval) bars += '<span title="Hours"><i class="' + (L.lead === 'h' ? 'lead' + cls : '') + '" style="width:' + pct(L.hf) + '%"></i></span>';
-      html += '<button class="hrow" data-act="item" data-n="' + i.n + '"><span class="nb ' + i.status + '">' + i.n + '</span><span class="nm"><b>' + esc(i.short) + '</b>' +
-        '<span class="hbars">' + bars + '</span></span><span class="hv' + cls + '">' + esc(L.val) + '<small>' + esc(L.unit) + '</small></span></button>';
-    });
-    if (never.length) {
-      var names = never.map(function (i) { return i.short; }).join(' · ');
-      html += '<div class="fold" style="margin-top:8px"><button class="goodrow" data-act="nolog" aria-expanded="' + !!this._showNolog + '"><span class="gt"><b>' + never.length + ' never logged</b><span>' + esc(names) +
-        '</span></span>' + I.down + '</button><button class="cu" data-act="catchup">Catch up</button></div>';
-      if (this._showNolog) never.forEach(function (i) {
-        html += '<button class="hrow" data-act="item" data-n="' + i.n + '"><span class="nb nolog">' + i.n + '</span><span class="nm"><b>' + esc(i.short) + '</b></span><span class="hv"><small>no log</small></span></button>';
-      });
-    }
-    return html + '</div></section>';
-  }
-
-  /* Labels go where they cover neither a dot nor another label: above, below, then beside. */
-  _layoutPills() {
-    var g = this.shadowRoot.querySelector('.garage');
-    if (!g) return;
-    var W = g.clientWidth, H = g.clientHeight;
-    if (!W || !H) return;
-    var taken = [];
-    g.querySelectorAll('.hs').forEach(function (d) { taken.push([d.offsetLeft + d.offsetWidth / 2 - 13, d.offsetTop + d.offsetHeight / 2 - 13, 26, 26]); });
-    g.querySelectorAll('.pill').forEach(function (p) {
-      var w = p.offsetWidth, h = p.offsetHeight;
-      var x = +p.dataset.x / 100 * W, y = +p.dataset.y / 100 * H;
-      var cands = [[x - w / 2, y - h - 14], [x - w / 2, y + 14], [x + 16, y - h / 2], [x - w - 16, y - h / 2], [x - w / 2, y - 2 * h - 20], [x - w / 2, y + h + 20]];
-      var pick = null, first = null;
-      for (var i = 0; i < cands.length && !pick; i++) {
-        var l = Math.max(6, Math.min(W - w - 6, cands[i][0])), t = Math.max(6, Math.min(H - h - 6, cands[i][1]));
-        if (!first) first = [l, t];
-        var hit = taken.some(function (b) { return l < b[0] + b[2] + 4 && l + w + 4 > b[0] && t < b[1] + b[3] + 4 && t + h + 4 > b[1]; });
-        if (!hit) pick = [l, t];
-      }
-      pick = pick || first;
-      taken.push([pick[0], pick[1], w, h]);
-      p.style.left = pick[0].toFixed(0) + 'px';
-      p.style.top = pick[1].toFixed(0) + 'px';
-      p.style.visibility = 'visible';
-    });
-  }
-
   /* A vehicle with nothing logged at all: every "next" it could name is only the next one it can see. */
   _fresh0() {
     var s = this._data.vehicle.summary || {};
     return !s.over && !s.soon && s.nolog > 0 && !((this._data && this._data.log) || []).length;
   }
 
-  _road(v) {
-    var odo = v.odometer;
-    var head = '<div class="hd"><span class="ico">' + I.map + '</span><span class="t">Map</span>' +
-      '<button class="chip" style="margin-left:auto" data-act="poster">Full map</button></div>';
-    if (odo == null) return '<section class="card roadcard">' + head + '<div class="hatchbox" style="margin-top:14px;height:80px"></div></section>';
-    var blind = this._fresh0();
-    var start = Math.floor((odo - 15000) / 10000) * 10000;
-    if (start < 0) start = 0;
-    var end = start + 55000;
-    var pct = function (m) { return Math.max(0, Math.min(100, (m - start) / (end - start) * 100)); };
-    var byRank = function (a, b) { return RANK[a.status] - RANK[b.status] || a.due_at - b.due_at || a.n - b.n; };
-    var items = this._items().filter(function (i) { return i.status !== 'nolog' && i.due_at != null; })
-      .sort(function (a, b) { return a.due_at - b.due_at || a.n - b.n; });
-    /* A VISIT is what you would do on one trip: everything overdue is one visit, and the rest group
-       while due within 1,000 mi AND 30 days of the visit's first item. Grouping by how close the
-       stacks sit on screen (9% of the strip, ~5k mi) once sold ten months of driving as one stop. */
-    var visits = [];
-    var over = items.filter(function (i) { return i.status === 'over'; });
-    if (over.length) visits.push({ over: true, at: over[0].due_at, items: over });
-    items.forEach(function (i) {
-      if (i.status === 'over') return;
-      var last = visits[visits.length - 1];
-      var days = last && i.eta && last.eta ? (pd(i.eta) - pd(last.eta)) / 86400000 : 0;
-      if (last && !last.over && i.due_at - last.at <= 1000 && days <= 30) last.items.push(i);
-      else visits.push({ at: i.due_at, eta: i.eta, items: [i] });
-    });
-    visits.forEach(function (x) { x.items.sort(byRank); });
-    var upcoming = visits.findIndex(function (x) { return !x.over; });
-    /* Drawing is separate from meaning: visits whose stacks would touch share one stack, with a rule
-       between them, because two stacks 10px apart are two targets nobody can hit. */
-    var buckets = [];
-    visits.forEach(function (x, vi) {
-      var p = x.at > end ? 100 : pct(x.at);
-      var b = buckets.find(function (y) { return Math.abs(y.p0 - p) < 9; });
-      if (b) b.visits.push(vi); else buckets.push({ p0: p, p: p, visits: [vi] });
-    });
-    var odoP = pct(odo);
-    buckets.forEach(function (b) { if (Math.abs(b.p - odoP) < 4) b.p = Math.min(100, odoP + 6); });
-    /* Nudging a stop clear of the truck can push it into its neighbour: merge again where they now meet. */
-    buckets.sort(function (a, b) { return a.p - b.p; });
-    for (var bi0 = 1; bi0 < buckets.length; bi0++) {
-      if (buckets[bi0].p - buckets[bi0 - 1].p < 9) { buckets[bi0 - 1].visits = buckets[bi0 - 1].visits.concat(buckets[bi0].visits); buckets.splice(bi0, 1); bi0--; }
-    }
-    buckets.forEach(function (b) { b.visits.sort(function (a, c) { return a - c; }); });
-    var upB = buckets.findIndex(function (b) { return b.visits.indexOf(upcoming) >= 0; });
-    var selB = this._stop != null && this._stop < buckets.length ? this._stop : (upB >= 0 ? upB : 0);
-    var tall = 1, seps = 0;
-    var stacks = buckets.map(function (b, bi) {
-      var flat = [];
-      b.visits.forEach(function (vi, k) { if (k) flat.push(null); visits[vi].items.forEach(function (i) { flat.push(i); }); });
-      var total = flat.filter(Boolean).length, cap = total > 5 ? 4 : total, shown = [], n = 0;
-      flat.forEach(function (i) { if (n >= cap) return; if (i) n++; else if (!n || n >= cap) return; shown.push(i); });
-      while (shown.length && !shown[shown.length - 1]) shown.pop();
-      var sp = shown.filter(function (i) { return !i; }).length;
-      if (cap + (total > cap ? 1 : 0) + sp * 0.4 > tall + seps * 0.4) { tall = cap + (total > cap ? 1 : 0); seps = sp; }
-      return '<div class="stk' + (bi === selB ? ' on' : '') + '" style="left:' + b.p.toFixed(1) + '%">' + shown.map(function (i) {
-        return i ? '<button data-act="stop" data-b="' + bi + '" aria-label="' + esc(i.name) + '"><span class="nb ' + i.status + '">' + i.n + '</span></button>' : '<span class="vsep" aria-hidden="true"></span>';
-      }).join('') + (total > cap ? '<button data-act="stop" data-b="' + bi + '" class="plusn" aria-label="' + (total - cap) + ' more">+' + (total - cap) + '</button>' : '') + '</div>';
-    }).join('');
-    var ticks = '';
-    for (var m = start; m <= end; m += 10000) ticks += '<span class="tick" style="left:' + pct(m).toFixed(1) + '%">' + (m / 1000) + 'k</span>';
-    var kk = function (x) { return (x / 1000).toFixed(x % 1000 ? 1 : 0) + 'k'; };
-    var chips = function (its) {
-      return '<div class="schips">' + its.map(function (i) {
-        return '<button class="ichip" data-act="item" data-n="' + i.n + '"><span class="nb ' + i.status + '">' + i.n + '</span>' + esc(i.short) + '</button>';
-      }).join('') + '</div>';
-    };
-    var row = function (x) {
-      var when = x.over ? '<b>Overdue</b><span>since ' + kk(x.at) + '</span>'
-        : x.eta ? '<b>' + esc(dmonth(x.eta)) + '</b><span>' + kk(x.at) + '</span>' : '<b>' + kk(x.at) + '</b>';
-      return '<div class="visit"><div class="when">' + when + '</div>' + chips(x.items) + '</div>';
-    };
-    var stop = '';
-    if (blind) {
-      /* Nothing logged: the first item with a known due point is not the next stop, it is only the
-         next one we can see. Say so, and leave the road ahead hatched (unknown), not clean. */
-      var nk = visits[upcoming];
-      stop = '<div class="stop"><div class="sh"><b>Next known</b>' + (nk ? '<span>' + kk(nk.at) + '</span>' : '') + '</div>' +
-        (nk ? chips(nk.items) : '') + '<p class="unk">Everything else is unknown until you catch up.</p></div>';
-    } else if (buckets.length) {
-      var picked = this._stop != null && this._stop < buckets.length;
-      var vs = picked ? buckets[selB].visits : visits.map(function (x, i) { return i; }).filter(function (i) { return !visits[i].over; }).slice(0, 3);
-      if (!vs.length) vs = buckets[selB].visits;
-      var allOver = vs.every(function (i) { return visits[i].over; });
-      var title = allOver ? 'Overdue' : (vs.indexOf(upcoming) >= 0 ? 'Next visits' : 'Later');
-      stop = '<div class="stop"><div class="sh"><b>' + title + '</b></div>' + vs.map(function (i) { return row(visits[i]); }).join('') + '</div>';
-    }
-    return '<section class="card roadcard">' + head + '<div class="road" style="height:' + Math.round(62 + tall * 32 + seps * 9 + 8) + 'px">' + stacks +
-      '<div class="lane' + (blind ? ' blind' : '') + '"><i style="width:' + odoP.toFixed(1) + '%"></i></div>' +
-      '<span class="now" style="left:' + odoP.toFixed(1) + '%" role="img" aria-label="Now">' + this._glyph() + '</span>' + ticks + '</div>' + stop + '</section>';
-  }
-
-  _list(v) {
-    var items = this._items();
-    var self = this;
-    var fresh0 = this._fresh0();
-    /* What is overdue goes straight under the hero's "N overdue" it explains (2026-12-05). */
-    var lead = items.some(function (i) { return i.status === 'over'; });
-    var html = '<section class="card list' + (lead ? ' lead' : '') + '" style="padding-top:8px;padding-bottom:12px" aria-label="Service items">';
-    GROUPS.forEach(function (g) {
-      var its = items.filter(function (i) { return i.status === g[0]; });
-      if (!its.length) return;
-      its.sort(function (a, b) { return (a.remaining == null ? 0 : a.remaining) - (b.remaining == null ? 0 : b.remaining) || a.n - b.n; });
-      /* The two groups nobody reads row by row fold into one line each, and the line is its own heading. */
-      if (g[0] === 'over' || g[0] === 'soon') html += '<div class="grp">' + g[1] + '</div>';
-      if (g[0] === 'nolog') {
-        var names = its.slice(0, 3).map(function (i) { return i.short; }).join(', ') + (its.length > 3 ? ' +' + (its.length - 3) : '');
-        /* Catch up lives here only when the hero isn't already offering it. */
-        html += '<div class="fold"><button class="goodrow" data-act="nolog" aria-expanded="' + !!self._showNolog + '"><span class="gt"><b>Never logged</b><span>' + esc(names) +
-          '</span></span>' + I.down + '</button>' +
-          (fresh0 ? '' : '<button class="cu" data-act="catchup">Catch up</button>') + '</div>';
-        if (!self._showNolog) return;
-      }
-      if (g[0] === 'ok') {
-        /* On schedule is the one group nobody needs to read row by row: one line, open on request. */
-        var min = its[0].remaining;
-        var nx = its.filter(function (i) { return i.remaining === min; }).slice(0, 2).map(function (i) { return i.short; }).join(' & ');
-        html += '<button class="goodrow" data-act="good" aria-expanded="' + !!self._showGood + '"><span class="gt"><b>' + its.length + ' on schedule</b><span>next ' + esc(nx) +
-          (its[0].eta ? ' · ' + esc(dmonth(its[0].eta)) : min != null ? ' · ' + fmt(min) + ' mi' : '') + '</span></span><span class="stackn">' +
-          its.slice(0, 3).map(function (i) { return '<span class="nb ok">' + i.n + '</span>'; }).join('') + (its.length > 3 ? '<span class="nb plus">+' + (its.length - 3) + '</span>' : '') +
-          '</span>' + I.down + '</button>';
-        if (!self._showGood) return;
-      }
-      its.forEach(function (i) {
-        var w, val;
-        if (i.status === 'nolog') { w = 100; val = '<span class="val nl">no log</span>'; }
-        else {
-          var used = i.interval ? (i.interval - (i.remaining || 0)) / i.interval : 0;
-          w = Math.max(3, Math.min(100, used * 100));
-          var unit;
-          if (i.remaining < 0) { val = fmt(-i.remaining); unit = 'over'; }
-          else { val = fmt(i.remaining); unit = i.eta ? '≈ ' + dmonth(i.eta) : 'mi'; }
-          val = '<span class="val ' + i.status + '">' + val + '<small>' + esc(unit) + '</small></span>';
-        }
-        html += '<button class="row ' + i.status + '" data-act="item" data-n="' + i.n + '"><span class="nb ' + i.status + '">' + i.n + '</span><span class="nm">' + esc(i.short) + '</span>' +
-          '<span class="bar"><i class="' + i.status + '" style="width:' + w.toFixed(0) + '%"></i></span>' + val + '</button>';
-      });
-    });
-    return html + '</section>';
-  }
-
   /* ------------------------------------------------------------------ tires
      The integration learns them (cold = the first reading after a 3 h rest, the number a
      placard is written for; warm = the end of a drive) and decides what is low or leaking,
      comparing each tire with the other three so a cold snap is never a leak. This only draws. */
-  /* One tire seen side-on: a Wildpeak-style A/T (44 tight blocks, staggered sidewall blocks)
-     on the TRD Off-Road six-spoke, or plain street tread for a car. The rubber sags with the
-     pressure: round at the placard, pancaked at half of it, a flat contact patch growing where
-     it meets the ground. The wheel never deforms. viewBox 76 x 68, ground at y 66. */
-  _tireSvg(psi, placard, w, street) {
-    var f = function (n) { return Math.round(n * 10) / 10; };
-    var CX = 38, R = 29, G = 66, TAU = Math.PI * 2, on = psi != null && placard;
-    var d = on ? Math.max(0, Math.min(1, (placard - psi) / (placard * 0.5))) : 0, cy = 37 + (street ? 5 : 10) * d;
-    var pt = function (a, r) {
-      var down = Math.max(0, -Math.cos(a));
-      return f(CX + r * Math.sin(a) * (1 + 0.24 * d * down)) + ' ' + f(Math.min(cy - r * Math.cos(a), G));
-    };
-    var n = street ? 60 : 44, gr = street ? 0.6 : 1.3, s = TAU / n, out = [], i;
-    for (i = 0; i < n; i++) { var a = i * s; out.push(pt(a, R - gr), pt(a + 0.14 * s, R), pt(a + 0.6 * s, R), pt(a + 0.74 * s, R - gr)); }
-    var body = 'M' + out.join(' L') + ' Z', h = f(w * 68 / 76);
-    var svg = '<svg width="' + w + '" height="' + h + '" viewBox="0 0 76 68" aria-hidden="true">';
-    if (!on) return svg + '<defs><pattern id="gth" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="var(--ink3)" stroke-width="1.4" opacity=".55"/></pattern></defs>' +
-      '<path d="' + body + '" fill="url(#gth)" stroke="var(--ink3)" stroke-width="1.4" stroke-dasharray="3 3"/><circle cx="38" cy="37" r="15.5" fill="var(--card2)" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="3 3"/></svg>';
-    var sh = '', ring = [];
-    if (!street) for (i = 0; i < n; i++) {
-      var a0 = i * s + 0.1 * s, a1 = i * s + 0.62 * s, r0 = R - gr - 0.7, r1 = R - gr - (i % 2 ? 2.4 : 4.2);
-      sh += 'M' + pt(a0, r0) + ' L' + pt(a1, r0) + ' L' + pt(a1, r1) + ' L' + pt(a0, r1) + ' Z ';
-    }
-    for (i = 0; i < 48; i++) ring.push(pt(i / 48 * TAU, R - gr - (street ? 2.4 : 5.6)));
-    return svg + '<path d="' + body + '" fill="var(--tire)" stroke="var(--tire)" stroke-width=".8" stroke-linejoin="round"/>' +
-      (sh ? '<path d="' + sh + '" fill="var(--tireline)"/>' : '') +
-      '<path d="M' + ring.join(' L') + ' Z" fill="none" stroke="var(--tireline)" stroke-width="1"/>' +
-      '<g transform="translate(38 ' + f(cy) + ')' + (street ? ' scale(1.3)' : '') + '">' + (street ? CAR_WHEEL : TRD_WHEEL) + '</g></svg>';
-  }
 
   _tireState(t, p) {
     var r = t.now && t.now[p];
@@ -1259,58 +1363,6 @@ class GaragePanel extends HTMLElement {
   _noun(cap) { var c = this._data && this._data.settings && this._data.settings.tires, n = c && c.body === 'car' ? 'car' : 'truck'; return cap ? n[0].toUpperCase() + n.slice(1) : n; }
 
   _glyph() { var c = this._data && this._data.settings && this._data.settings.tires; return c && c.body === 'car' ? I.car : I.truck; }
-
-  _tiresCard(v) {
-    var c = this._data.settings && this._data.settings.tires;
-    var t = v.tires;
-    if (!c || !t) return '';
-    var self = this, on = t.configured, placard = t.placard || c.placard;
-    var NM = { fl: 'Front L', fr: 'Front R', rl: 'Rear L', rr: 'Rear R' };
-    var FULL = { fl: 'Front left', fr: 'Front right', rl: 'Rear left', rr: 'Rear right' };
-    var tile = function (p) {
-      var r = on && t.now[p], s = on ? self._tireState(t, p) : 'miss', left = p === 'fl' || p === 'rl';
-      var n = r ? '<span class="psi ' + (s === 'ok' ? '' : s) + '">' + Math.round(r.psi) + '<small>psi</small></span>' : '<span class="psi miss">—</span>';
-      var lbl = FULL[p] + ', ' + (r ? Math.round(r.psi) + ' psi' + (r.cold ? ' cold' : '') : 'no reading');
-      var inner = '<span class="pl" aria-hidden="true"></span><span class="fl" aria-hidden="true"></span>' +
-        '<span class="tb">' + self._tireSvg(r ? r.psi : null, placard, 110, c.body === 'car') + '</span>' +
-        '<span class="tx"><span class="pos">' + NM[p] + '</span>' + n + '</span>';
-      var cls = 'tc ' + (left ? 'l ' : 'r ') + (s === 'ok' ? '' : s);
-      return on ? '<button class="' + cls + '" data-act="tire" data-pos="' + p + '" aria-label="' + esc(lbl) + '">' + inner + '</button>'
-        : '<div class="' + cls + '" aria-label="' + esc(lbl) + '">' + inner + '</div>';
-    };
-    var when = this._driveWhen(t.drive_at);
-    var lk = t.leak, flat = (t.flat || []).length;
-    var chip = flat ? '<span class="warnchip over">Flat</span>'
-      : lk ? '<span class="warnchip">' + (lk.drop < 0 ? '−' : '') + Math.abs(Math.round(lk.drop)) + ' psi in ' + lk.days + ' day' + (lk.days === 1 ? '' : 's') + '</span>' : '';
-    var right = !on ? '<span class="hdnote">' + (v.odometer_entity ? 'Not reporting' : 'No dongle yet') + '</span>' : chip || (when ? '<span class="hdnote">' + esc(when) + '</span>' : '');
-    return '<section class="card tires" aria-label="Tires"><div class="hd"><span class="ico">' + I.tire + '</span><span class="t">Tires</span>' + right + '</div>' +
-      '<div class="tcg">' + tile('fl') + tile('fr') + tile('rl') + tile('rr') + '</div></section>';
-  }
-
-  _tireSheet(s) {
-    var v = this._data.vehicle, t = v.tires || {};
-    var NM = { fl: 'Front left', fr: 'Front right', rl: 'Rear left', rr: 'Rear right' };
-    var P = ['fl', 'fr', 'rl', 'rr'];
-    var p = P.indexOf(s.pos) >= 0 ? s.pos : 'fl';
-    var self = this;
-    var html = this._sheetHead(NM[p]);
-    html += '<div class="mini" style="margin-top:2px">' + esc(v.name) + ' · Tires</div>';
-    html += '<div class="ttabs" role="tablist" aria-label="Tire">' + P.map(function (q) {
-      var r = t.now && t.now[q], st = self._tireState(t, q);
-      return '<button role="tab" data-act="tpos" data-pos="' + q + '" class="' + (st === 'low' || st === 'flat' ? 'low' : '') + '" aria-selected="' + (q === p) + '">' + q.toUpperCase() + ' ' + (r ? Math.round(r.psi) : '—') + '</button>';
-    }).join('') + '</div>';
-    var r = t.now && t.now[p], st = this._tireState(t, p);
-    var under = r && r.cold && t.placard ? Math.round(t.placard - r.psi) : 0;
-    html += '<div class="tbig"><span class="n ' + (st === 'ok' || st === 'miss' ? '' : st) + '">' + (r ? Math.round(r.psi) : '—') + '</span><span class="u">' +
-      (r ? (r.cold ? 'psi cold' : 'psi at the start of a drive') : 'no reading yet') + '</span>' +
-      (under >= 1 ? '<span class="warnchip' + (st === 'flat' ? ' over' : '') + '">' + under + ' under placard</span>' : '') + '</div>';
-    html += this._tireChart(t, p);
-    var w = t.warm && t.warm[p], tp = t.temp && t.temp[p];
-    html += '<div class="trows"><div><span>Warm, end of drive</span><span>' + (w == null ? '—' : Math.round(w) + ' psi') + '</span></div>' +
-      '<div><span>Tire temperature</span><span>' + (tp == null ? '—' : Math.round(tp) + '°F') + '</span></div></div>';
-    if (st === 'low' || st === 'flat') html += '<div class="btns" style="grid-template-columns:1fr;margin-top:16px"><button class="pri" data-act="tirefix" data-pos="' + p + '">' + I.check + 'Log tire repair</button></div>';
-    return html;
-  }
 
   /* 30 days of cold readings: this tire in colour, the other three as one grey line (their
      mean), the placard and the dash light as dashed rules. A day with no cold start is a gap,
@@ -1350,7 +1402,7 @@ class GaragePanel extends HTMLElement {
     svg += line(mine, 'stroke="' + col + '" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"');
     svg += '<circle cx="' + X(last[0]).toFixed(1) + '" cy="' + Y(last[1]).toFixed(1) + '" r="5" fill="' + col + '" stroke="var(--card)" stroke-width="2"/>';
     var labs = '';
-    if (t.placard) labs += '<text x="' + x0 + '" y="' + (Y(t.placard) - 6).toFixed(1) + '" fill="var(--ink3)" font-size="11" stroke="var(--card)" stroke-width="4" paint-order="stroke" stroke-linejoin="round">Placard ' + fmt(t.placard) + '</text>';
+    if (t.placard) labs += '<text x="' + x0 + '" y="' + (Y(t.placard) + 15).toFixed(1) + '" fill="var(--ink3)" font-size="11" stroke="var(--card)" stroke-width="4" paint-order="stroke" stroke-linejoin="round">Placard ' + fmt(t.placard) + '</text>';
     if (t.light) labs += '<text x="' + x0 + '" y="' + (Y(t.light) + 15).toFixed(1) + '" fill="var(--over)" font-size="11" stroke="var(--card)" stroke-width="4" paint-order="stroke" stroke-linejoin="round">Dash light ≈ ' + fmt(t.light) + '</text>';
     svg += labs;
     var mid = new Date(start.getTime() + 15 * 86400000);
@@ -1368,37 +1420,6 @@ class GaragePanel extends HTMLElement {
       this._render();
       this._renderSheet(true);
     } catch (e) { this._toast((e && e.message) || 'Could not save.'); }
-  }
-
-  _tiles() {
-    var s = (this._data.settings && this._data.settings.tiles) || [];
-    if (!s.length) return '';
-    return '<div class="grid2" id="tiles">' + s.map(function (t, i) { return '<div class="card tile" data-tile="' + i + '"></div>'; }).join('') +
-      '<div class="deadrow" id="deadtiles" hidden></div></div>';
-  }
-
-  _paintTiles() {
-    if (!this._data || !this._data.vehicle) return;
-    var s = (this._data.settings && this._data.settings.tiles) || [];
-    var self = this, dead = [];
-    s.forEach(function (t, i) {
-      var el = self.shadowRoot.querySelector('[data-tile="' + i + '"]');
-      if (!el) return;
-      var html = self._tile(t);
-      if (TT[t.kind]) html += '<button class="tilebtn" data-act="tile" data-i="' + i + '" aria-label="' + esc(TT[t.kind][0]) + ' details">' + I.chev + '</button>';
-      /* A tile with no reading is a name, not a card (2026-12-05): six "—" cards
-         become one row of hatched chips after the live ones. */
-      var m = /data-miss="([^"]*)"/.exec(html);
-      el.hidden = !!m;
-      if (m) dead.push('<button class="dc"' + (TT[t.kind] ? ' data-act="tile" data-i="' + i + '"' : ' disabled') + '>' + m[1] + '</button>');
-      if (el._sig !== html) { el._sig = html; el.innerHTML = html; }
-    });
-    var row = this.shadowRoot.getElementById('deadtiles');
-    if (row) {
-      var dh = dead.join('');
-      row.hidden = !dead.length;
-      if (row._sig !== dh) { row._sig = dh; row.innerHTML = dh; }
-    }
   }
 
   /* How the drives were driven (garage/motion, read from the dongle's card). undefined: still
@@ -1420,7 +1441,7 @@ class GaragePanel extends HTMLElement {
     catch (e) { c.out = c.out || null; }          // keep the last good answer over a failed refresh
     this._paintTiles();
     var s = this._sheet;
-    if (s && (s.kind === 'tile' || s.kind === 'day')) this._renderSheet(true);
+    if (s && (s.kind === 'tile' || s.kind === 'day' || s.kind === 'drives')) this._renderSheet(true);
   }
 
   /* The last n drives of the 30 days the score covers, oldest first, each with its local day. */
@@ -1428,163 +1449,6 @@ class GaragePanel extends HTMLElement {
     var from = Date.now() / 1000 - 30 * 86400, out = [];
     ((m && m.days) || []).forEach(function (d) { (d.drives || []).forEach(function (x) { if (x.a >= from) out.push(Object.assign({ d: d.d }, x)); }); });
     return out.slice(-n);
-  }
-
-  _tl(icon, label, r) {
-    return '<div class="tl">' + icon + esc(label) + (r && !r.live ? '<span class="age">' + esc(ago(r.at)) + '</span>' : '') + '</div>';
-  }
-
-  _tile(t) {
-    var v = this._data.vehicle;
-    var miss = function (icon, label, cap) { return '<div class="tl" data-miss="' + esc(label) + '">' + icon + esc(label) + '</div><div class="num">—</div><div class="gfx"><div class="hatchbox"></div>' +
-      (cap ? '<div class="mini" style="margin-top:6px">' + esc(cap) + '</div>' : '') + '</div>'; };
-    var hs = this._hass.states;
-    if (t.kind === 'driving') {
-      var mo = this._motion(), mr = mo && mo.records;
-      if (mo === undefined) return this._tl(DRV_ICON, 'Driving') + '<div class="num">…</div><div class="gfx"></div>';
-      if (!mr || !mr.drives || mr.smooth == null) return miss(DRV_ICON, 'Driving');
-      return this._tl(DRV_ICON, 'Driving') + '<div class="num">' + mr.smooth + '</div><div class="gfx"><div class="dvmini" role="img" aria-label="Last drives">' +
-        this._drives30(mo, 6).map(function (d) { return '<i style="height:' + dvh(d.smooth, 34) + 'px"></i>'; }).join('') + '</div>' +
-        '<div class="mini" style="margin-top:6px">' + mr.drives + (mr.drives === 1 ? ' drive' : ' drives') + '</div></div>';
-    }
-    if (t.kind === 'fuel') {
-      var e = v.economy || {};
-      var r = v.fuel_entity ? this._reading(v.fuel_entity) : null;
-      /* Live while the truck is awake; otherwise the integration's last real reading, with its age. */
-      if (!r && e.litres != null) r = { v: e.litres, live: false, at: e.as_of };
-      if (!r || !v.tank_l) return miss(I.fuel, 'Fuel');
-      var pc = Math.max(0, Math.min(100, r.v / v.tank_l * 100));
-      var gal = r.v / 3.78541;
-      var mpg = e.mpg || (e.range_basis === 'assumed' ? (this._data.settings || {}).mpg : null);
-      var rng = mpg ? Math.round(gal * mpg / 10) * 10 : null;
-      return this._tl(I.fuel, 'Fuel', r) + '<div class="num">' + Math.round(pc) + '<small>%</small></div><div class="gfx"><div class="tank" role="img" aria-label="Tank ' + Math.round(pc) + ' percent"><i style="width:' + pc.toFixed(0) + '%"></i><b style="left:25%"></b><b style="left:50%"></b><b style="left:75%"></b></div>' +
-        '<div class="mini" style="margin-top:6px">' + gal.toFixed(1) + ' gal' + (rng ? ' · ' + (e.mpg ? '' : '≈ ') + fmt(rng) + ' mi' : '') + '</div></div>';
-    }
-    if (t.kind === 'economy') {
-      var ec = v.economy || {};
-      var fills = (v.refuels || []).length;
-      if (ec.mpg == null) {
-        return '<div class="tl">' + I.gauge + 'Economy</div><div class="num">—</div><div class="gfx"><div class="hatchbox"></div>' +
-          '<div class="mini" style="margin-top:6px">learning · ' + fills + ' fill-up' + (fills === 1 ? '' : 's') + '</div></div>';
-      }
-      var segs = Math.max(1, ec.segments || 1);
-      var dots = ''; for (var di = 0; di < 3; di++) dots += '<i style="flex:1;height:8px;border-radius:4px;background:' + (di < segs ? 'var(--cav)' : 'var(--track)') + '"></i>';
-      return '<div class="tl">' + I.gauge + 'Economy</div><div class="num">' + ec.mpg.toFixed(1) + '<small>mpg</small></div><div class="gfx"><div style="display:flex;gap:4px" role="img" aria-label="' + segs + ' tanks measured">' + dots + '</div>' +
-        '<div class="mini" style="margin-top:6px">' + fills + ' fill-ups</div></div>';
-    }
-    if (t.kind === 'battery') {
-      var rest = (v.rest || []).filter(function (x) { return x.v < 13.0; }).map(function (x) { return x.v; });   // over 13 V is charging, never rest
-      if (rest.length) {
-        var lastV = rest[rest.length - 1];
-        var lo = 11.8, hi = 13.2, W = 146, H = 46;
-        var y = function (x) { return (H - (Math.max(lo, Math.min(hi, x)) - lo) / (hi - lo) * H + 2).toFixed(1); };
-        var step = rest.length > 1 ? W / (rest.length - 1) : 0;
-        var pts = rest.map(function (x, i) { return (1 + i * step).toFixed(1) + ',' + y(x); }).join(' ');
-        var bandTop = y(12.8), bandBot = y(12.4);
-        return '<div class="tl">' + I.batt + 'Battery<span class="age">at rest</span></div><div class="num">' + lastV.toFixed(1) + '<small>V</small></div><div class="gfx"><svg viewBox="0 0 148 50" width="100%" height="50" role="img" aria-label="Battery at rest, last ' + rest.length + ' drives">' +
-          '<rect x="0" y="' + bandTop + '" width="148" height="' + (bandBot - bandTop).toFixed(1) + '" rx="4" fill="color-mix(in srgb,var(--ok) 22%,transparent)"/>' +
-          (rest.length > 1 ? '<polyline points="' + pts + '" fill="none" stroke="var(--cav)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>' : '') +
-          '<circle cx="' + (1 + (rest.length - 1) * step).toFixed(1) + '" cy="' + y(lastV) + '" r="3.5" fill="var(--cav)"/></svg></div>';
-      }
-      /* No resting history yet. Running, the voltage is the alternator's (charging, not battery
-         health); parked, only the dongle's own reading is current, never the ECU's frozen one. */
-      var running = this._running();
-      var b = running ? (this._reading(t.entity) || this._reading(v.battery_entity)) : (v.battery_entity ? this._reading(v.battery_entity) : null);
-      if (!b) return miss(I.batt, 'Battery', 'waiting for a rest reading');
-      var p = Math.max(0, Math.min(100, (b.v - 11.5) / 3.5 * 100));
-      var tag = running ? 'charging' : (b.live ? 'parked' : ago(b.at));
-      var ok = running ? [54, 40] : [26, 11];
-      return '<div class="tl">' + I.batt + 'Battery<span class="age">' + esc(tag) + '</span></div><div class="num">' + b.v.toFixed(1) + '<small>V</small></div><div class="gfx"><div class="meter" role="img" aria-label="' + b.v.toFixed(1) + ' volts, ' + esc(tag) + '">' +
-        '<span class="band" style="left:0;width:20%;background:color-mix(in srgb,var(--over) 30%,transparent)"></span>' +
-        '<span class="band" style="left:' + ok[0] + '%;width:' + ok[1] + '%;background:color-mix(in srgb,var(--ok) 30%,transparent)"></span>' +
-        '<span class="mk" style="left:' + p.toFixed(1) + '%"></span></div></div>';
-    }
-    if (t.kind === 'codes') {
-      var mil = this._reading(t.mil), cnt = this._reading(t.count), since = t.since ? this._reading(t.since) : null;
-      if (!mil && !cnt) return miss(I.engine, 'Engine', !hs[t.mil] && !hs[t.count] ? 'not reporting' : 'no reading');
-      var on = mil && mil.v >= 1, n = cnt ? Math.round(cnt.v) : null;
-      var sinceMi = since ? (since.unit === 'km' ? since.v * 0.621371 : since.v) : null;
-      var col = on ? 'var(--over)' : 'var(--ok)';
-      return this._tl(I.engine, 'Engine', mil || cnt) + '<div class="num" style="color:' + col + '">' + (on ? 'On' : 'Clear') + '</div><div class="gfx">' +
-        '<div style="display:flex;align-items:center;gap:8px"><span style="flex:none;width:14px;height:14px;border-radius:50%;background:' + col + ';box-shadow:0 0 0 4px color-mix(in srgb,' + col + ' 25%,transparent)"></span>' +
-        '<span class="mini">' + (n == null ? '' : n + ' code' + (n === 1 ? '' : 's')) + (sinceMi != null ? (n == null ? '' : ' · ') + fmt(sinceMi) + ' mi since clear' : '') + '</span></div></div>';
-    }
-    if (t.kind === 'trim') {
-      var rs = (t.entities || []).map(this._reading, this).filter(Boolean);
-      if (!rs.length) return miss(I.trim, 'Trim');
-      /* The bank furthest from zero is the one that matters; a mean can hide a lean bank. */
-      var avg = rs.reduce(function (a, x) { return Math.abs(x.v) > Math.abs(a.v) ? x : a; }).v;
-      var mk = rs.map(function (x, i) {
-        var q = Math.max(0, Math.min(100, (x.v + 25) / 50 * 100));
-        return '<span class="mk" style="left:' + q.toFixed(1) + '%' + (i ? ';border-color:var(--cav)' : '') + '"></span>';
-      }).join('');
-      return this._tl(I.trim, 'Trim', rs[0]) + '<div class="num">' + (avg < 0 ? '−' : '+') + Math.abs(Math.round(avg)) + '<small>%</small></div><div class="gfx"><div class="meter" role="img" aria-label="Fuel trims ' +
-        rs.map(function (x) { return x.v.toFixed(1); }).join(' and ') + ' percent">' +
-        '<span class="band" style="left:30%;width:40%;background:color-mix(in srgb,var(--ok) 28%,transparent)"></span>' +
-        '<span style="position:absolute;left:50%;top:-3px;bottom:-3px;width:1.5px;background:var(--ink3)"></span>' + mk + '</div></div>';
-    }
-    if (t.kind === 'pace') {
-      var pts = (v.points || []).slice();
-      if (v.odometer != null) pts.push([today(), v.odometer]);
-      if (!v.pace || pts.length < 2) return miss(I.odo, 'Pace');
-      var t0 = pd(pts[0][0]).getTime(), t1 = pd(pts[pts.length - 1][0]).getTime() || t0 + 1;
-      var o1 = pts[pts.length - 1][1] || 1;
-      var poly = pts.map(function (p) { return ((pd(p[0]).getTime() - t0) / (t1 - t0 || 1) * 146 + 1).toFixed(1) + ',' + (50 - p[1] / o1 * 46).toFixed(1); }).join(' ');
-      var last = poly.split(' ').pop().split(',');
-      return '<div class="tl">' + I.odo + 'Pace</div><div class="num">' + fmt(v.pace) + '<small>mi/day</small></div><div class="gfx"><svg viewBox="0 0 148 52" width="100%" height="52" role="img" aria-label="Odometer over time">' +
-        '<polyline points="' + poly + '" fill="none" stroke="var(--cav)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="' + last[0] + '" cy="' + last[1] + '" r="3.5" fill="var(--cav)"/></svg></div>';
-    }
-    if (t.kind === 'since_clear') {
-      var c = this._reading(t.entity);
-      if (!c) return miss(I.flag, 'Since clear');
-      var mi = c.unit === 'km' ? c.v * 0.621371 : c.v;
-      return this._tl(I.flag, 'Since clear', c) + '<div class="num">' + fmt(mi) + '<small>mi</small></div><div class="gfx"><svg viewBox="0 0 148 20" width="100%" height="20" aria-hidden="true">' +
-        '<path d="M4 10H140" stroke="var(--track)" stroke-width="6" stroke-linecap="round"/><path d="M4 10H140" stroke="var(--ok)" stroke-width="6" stroke-linecap="round" stroke-dasharray="10 6" opacity=".7"/>' +
-        '<circle cx="140" cy="10" r="6" fill="var(--card)" stroke="var(--ok)" stroke-width="3"/></svg></div>';
-    }
-    if (t.kind === 'coolant' || t.kind === 'trans') {
-      var cl = t.kind === 'coolant';
-      var w = this._reading(t.entity);
-      var lbl = cl ? 'Coolant' : 'Trans', ic = cl ? I.temp : I.gear;
-      if (!w) return miss(ic, lbl, hs[t.entity] ? 'no reading' : 'not reporting yet');
-      var f = w.unit === '°F' ? w.v : w.v * 9 / 5 + 32;
-      return this._tl(ic, lbl, w) + '<div class="num">' + Math.round(f) + '<small>°F</small></div><div class="gfx">' + this._arc(f, cl ? [180, 210] : [160, 200], 230, lbl) + '</div>';
-    }
-    if (t.kind === 'oil') {
-      var osc = (v.schedule.items || []).find(function (x) { return x.id === 'oil'; });
-      var ost = osc ? this._item(osc.n) : null;
-      if (!ost || ost.status === 'nolog') return miss(I.drop, 'Oil', 'no oil change logged');
-      var iv = ost.interval || 5000, since = iv - ost.remaining;
-      var oc = t.entity ? this._reading(t.entity) : null;
-      var truck = oc ? (oc.unit === 'km' ? oc.v * 0.621371 : oc.v) : null;
-      var ob = function (mi, col) { return '<span style="display:block;position:relative;height:10px;border-radius:5px;background:var(--track);overflow:hidden">' + (mi == null ? '<i class="hatchbox" style="position:absolute;inset:0;height:auto;border-radius:5px"></i>' :
-        '<i style="position:absolute;left:0;top:0;bottom:0;width:' + Math.max(2, Math.min(100, mi / iv * 100)).toFixed(0) + '%;border-radius:5px;background:' + col + '"></i>') + '</span>'; };
-      var agree = truck == null ? this._noun() + ' not reporting' : Math.abs(truck - since) <= 150 ? 'log · ' + this._noun() + ' agree' : 'off by ' + fmt(Math.abs(truck - since)) + ' mi';
-      return '<div class="tl">' + I.drop + 'Oil</div><div class="num"' + (ost.remaining < 0 ? ' style="color:var(--over)"' : '') + '>' + fmt(Math.abs(ost.remaining)) + '<small>' + (ost.remaining < 0 ? 'mi over' : 'mi left') + '</small></div><div class="gfx" style="display:flex;flex-direction:column;gap:6px">' +
-        ob(since, 'var(--cav)') + ob(truck, 'color-mix(in srgb,var(--cav) 35%,var(--track))') + '<div class="mini">' + esc(agree) + '</div></div>';
-    }
-    if (t.kind === 'parked') {
-      var pk = this._parkNow;
-      if (this._running()) return '<div class="tl">' + I.pin + 'Parked</div><div class="num">Driving</div><div class="gfx"><div class="mini">engine on</div></div>';
-      if (!pk) return miss(I.pin, 'Parked', !v.battery_entity ? 'needs the dongle' : !(t.phone && t.audio) ? 'needs the phone' : pk === false ? 'no stop this week' : 'reading the week');
-      var hrs = (Date.now() - pk[1]) / 3600000;
-      return '<div class="tl">' + I.pin + 'Parked</div><div class="num">' + esc(parkLabel(pk[0])) + '</div><div class="gfx">' +
-        '<svg viewBox="0 0 148 20" width="100%" height="20" aria-hidden="true">' + parkHatch('pkh-t') + '<rect x="1" y="6" width="146" height="8" rx="4" fill="var(--track)"/><rect x="1" y="6" width="' + Math.max(8, Math.min(146, hrs / 24 * 146)).toFixed(0) + '" height="8" rx="4" fill="' + parkFill(pk[0], 'pkh-t') + '"/></svg>' +
-        '<div class="mini" style="margin-top:2px">' + esc(ago(new Date(pk[1]).toISOString())) + '</div></div>';
-    }
-    return '';
-  }
-
-  /* A half-dial: 100–260 °F, the normal band green, the hot end red. */
-  _arc(f, ok, hot, label) {
-    var A = function (x) { var fr = Math.max(0, Math.min(1, (x - 100) / 160)), a = Math.PI * (1 - fr); return [40 + 34 * Math.cos(a), 40 - 34 * Math.sin(a)]; };
-    var arc = function (a, b) { var p = A(a), q = A(b); return 'M' + p[0].toFixed(2) + ' ' + p[1].toFixed(2) + ' A34 34 0 0 1 ' + q[0].toFixed(2) + ' ' + q[1].toFixed(2); };
-    var m = A(f);
-    return '<svg viewBox="0 0 80 46" width="100%" height="52" role="img" aria-label="' + esc(label) + ' ' + Math.round(f) + ' degrees">' +
-      '<path d="M6 40 A34 34 0 0 1 74 40" fill="none" stroke="var(--track)" stroke-width="7" stroke-linecap="round"/>' +
-      '<path d="' + arc(ok[0], ok[1]) + '" fill="none" stroke="var(--ok)" stroke-width="7" stroke-linecap="round" opacity=".45"/>' +
-      '<path d="' + arc(hot, 260) + '" fill="none" stroke="var(--over)" stroke-width="7" stroke-linecap="round" opacity=".45"/>' +
-      '<circle cx="' + m[0].toFixed(1) + '" cy="' + m[1].toFixed(1) + '" r="5" fill="var(--card)" stroke="var(--ink)" stroke-width="2.6"/></svg>';
   }
 
   /* ------------------------------------------------------------------ tile sheets
@@ -2484,28 +2348,6 @@ class GaragePanel extends HTMLElement {
 
   _ts_since_clear(t, s) { return this._ts_codes({ mil: t.mil, count: t.count, since: t.entity, warmups: t.warmups }, s); }
 
-  _logCard(log) {
-    var rows = log.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || '') || (b.odometer || 0) - (a.odometer || 0); });
-    var shown = this._showAll ? rows : rows.slice(0, 6);
-    var sched = this._data.vehicle.schedule.items;
-    var short = function (n) { var it = sched.find(function (x) { return x.n === n; }); return it ? it.short : '#' + n; };
-    var BY = { self: 'me', dealer: 'dealer', shop: 'shop' };
-    var rcs = (this._data && this._data.receipts) || {};
-    var html = '<section class="card logcard" style="padding-bottom:12px"><div class="hd"><span class="ico">' + I.log + '</span><span class="t">Log</span>' +
-      (rows.length ? '<button class="hdbtn" data-act="export"' + (this._exporting ? ' disabled' : '') + ' title="A printable service record and a CSV, e.g. for a sale">Service record</button>' : '') +
-      '</div><div style="margin-top:6px">';
-    if (!rows.length) html += '<div class="emptylog"><b>Nothing logged yet</b><span>Services you log, or add with Catch up, appear here.</span></div>';
-    shown.forEach(function (e) {
-      var meta = [e.odometer == null ? '—' : du(e.odometer) + (UNIT === 'h' ? ' h' : ''), BY[e.by] || ''].filter(Boolean).join(' · ');
-      var rc = (rcs[e.id] || []).length;
-      html += '<button class="entry" data-act="edit" data-id="' + esc(e.id) + '"><span class="d"><b>' + esc(dyear(e.date)) + (e.edited ? '<span class="edited">edited</span>' : '') + '</b><span>' + esc(meta) + '</span></span><span class="its">' +
-        (e.items || []).map(function (i) { return '<span class="tag">' + esc(short(i.n)) + '</span>'; }).join('') +
-        (rc ? '<span class="rmark" title="' + rc + (rc === 1 ? ' receipt' : ' receipt pages') + '">' + I.receipt + '</span>' : '') + '</span></button>';
-    });
-    if (rows.length > 6) html += '<button class="more" data-act="all">' + (this._showAll ? 'Show fewer' : 'Show all ' + rows.length) + '</button>';
-    return html + '</div></section>';
-  }
-
   /* Catch up: one card per never-logged item, each answered on its own (Done at a mileage and
      date, or Not sure, which writes nothing and stays hatched). "Same visit as" fills a past
      visit in, and an answer that matches a logged visit joins that entry instead of making a
@@ -2602,7 +2444,152 @@ class GaragePanel extends HTMLElement {
   }
 
   /* ------------------------------------------------------------------ sheets */
+  /* ---- The sheets behind the page ---- */
+
+  _serviceBody(s, inline) {
+    var self = this, items = this._items(), h = '';
+    var nav = UNIT === 'h' ? '' : '<button class="sk-rd" data-act="poster" aria-label="Full map">' + I.map + '</button>';
+    var never = items.filter(function (i) { return i.status === 'nolog'; });
+    var list = function (a) { return '<div class="sk-list">' + a.map(function (i) { return self._sline(i); }).join('') + '</div>'; };
+    var card = function (x) { return inline ? x : '<div class="sk-card">' + x + '</div>'; };
+    if (s.zone) {
+      var z = (this._data.vehicle.schedule.zones || {})[s.zone];
+      var its = items.filter(function (i) { return i.zone === s.zone; }).sort(function (a, b) { return RANK[a.status] - RANK[b.status] || (a.remaining || 0) - (b.remaining || 0); });
+      return this._sheetHead(typeof z === 'string' ? z : s.zone) + card(list(its));
+    }
+    var next = [], visits = [];
+    if (UNIT === 'h') next = this._byNeed(); else { visits = this._visits().slice(0, 3); visits.forEach(function (x) { next = next.concat(x.items); }); }
+    var later = this._byNeed().filter(function (i) { return next.indexOf(i) < 0 && !next.some(function (q) { return q.n === i.n; }); });
+    var tabs = [['next', UNIT === 'h' ? 'Logged' : 'Next', next.length], ['later', 'Later', later.length], ['never', 'Never', never.length]].filter(function (t) { return t[2]; });
+    var tab = tabs.some(function (t) { return t[0] === s.tab; }) ? s.tab : tabs.length ? tabs[0][0] : 'next';
+    h = inline ? '<div class="sk-ch"><h2 class="sk-ct">Service</h2>' + nav + '</div>' : this._sheetHead('Service', '', nav);
+    if (tabs.length > 1) h += '<div class="seg sk-tabs" role="group" aria-label="Which services" style="grid-template-columns:repeat(' + tabs.length + ',1fr)">' + tabs.map(function (t) {
+      return '<button data-act="stab" data-t="' + t[0] + '" aria-pressed="' + (t[0] === tab) + '">' + t[1] + ' <span>' + t[2] + '</span></button>';
+    }).join('') + '</div>';
+    if (!tabs.length) return h + card('<span class="sk-hatch" style="height:90px"></span>');
+    if (tab === 'never') return h + card(list(never) + '<button class="sk-solid full" data-act="catchup">Catch up</button>');
+    if (tab === 'later' || UNIT === 'h') return h + card(list(tab === 'later' ? later : next));
+    return h + card('<div class="sk-visits">' + visits.map(function (x) {
+      var L = self._visitLeft(x);
+      return '<div class="sk-vst' + (x.over ? ' sk-od' : '') + '"><i>' + x.items.length + '</i><div class="sk-n2">' + esc(L.n) + (L.u ? '<span class="sk-u">' + L.u + '</span>' : '') + (!x.over && x.eta && x.at != null ? '<span class="sk-lab r">≈ ' + esc(dmonth(x.eta)) + '</span>' : '') + '</div><div class="sk-chips">' +
+        x.items.map(function (i) { return '<button class="sk-chip" data-act="item" data-n="' + i.n + '">' + esc(i.name) + '</button>'; }).join('') + '</div></div>';
+    }).join('') + '</div>');
+  }
+
+  _serviceSheet(s) { return this._serviceBody(s, false); }
+
+  /* Resting volts against the band a healthy battery sits in. */
+  _voltChart(H) {
+    var rs = (this._data.vehicle.rest || []).filter(function (x) { return x.v < 13.0; });
+    if (rs.length < 2) return '<span class="sk-hatch" style="height:' + H + 'px"></span>';
+    var t0 = +new Date(rs[0].at), t1 = Math.max(Date.now(), t0 + 1), lo = 12.2, hi = 13.0;
+    rs.forEach(function (x) { lo = Math.min(lo, x.v - .05); });
+    var X = function (x) { return 4 + (+new Date(x.at) - t0) / (t1 - t0) * 312; }, Y = function (v) { return H - 4 - (v - lo) / (hi - lo) * (H - 8); };
+    var l = rs[rs.length - 1];
+    return '<svg class="sk-line" viewBox="0 0 320 ' + H + '" role="img" aria-label="Resting volts"><rect x="0" y="' + Y(12.8).toFixed(1) + '" width="320" height="' + (Y(12.4) - Y(12.8)).toFixed(1) + '" rx="8" fill="var(--well)"/>' +
+      '<polyline fill="none" stroke="var(--truck)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="' + rs.map(function (x) { return X(x).toFixed(1) + ',' + Y(x.v).toFixed(1); }).join(' ') + '"/>' +
+      '<circle cx="' + X(l).toFixed(1) + '" cy="' + Y(l.v).toFixed(1) + '" r="5" fill="var(--truck)" stroke="var(--card)" stroke-width="2"/></svg>' +
+      '<span class="sk-ax"><span>' + esc(dmonth(dlocal(new Date(t0)))) + '</span><span>Today</span></span>';
+  }
+
+  _lvHealthBig() {
+    var c = this._codesNow();
+    var top = c && c.on ? this._lvHealth() : (function (b) { return '<span class="sk-n3' + (b && b.v < 12.2 ? ' al' : '') + '">' + (b ? b.v.toFixed(1) + '<span class="sk-u">V</span>' : '—') + '</span>'; })(this._restVolts());
+    return '<span class="sk-ch"><span>' + top + '</span><span class="sk-lab">Health</span></span>' + this._voltChart(84);
+  }
+
+  _dbars(n, H) {
+    var ds = this._drives30(this._motion(), n).filter(function (d) { return d.smooth != null; });
+    if (!ds.length) return '<span class="sk-hatch" style="height:' + H + 'px"></span>';
+    return '<span class="sk-bars" style="height:' + H + 'px">' + ds.map(function (d, i) { return '<i class="' + (i === ds.length - 1 ? 'on' : '') + '" style="height:' + dvh(d.smooth, H) + 'px"></i>'; }).join('') + '</span>' +
+      '<span class="sk-ax"><span>' + esc(dmonth(ds[0].d)) + '</span><span>' + esc(dmonth(ds[ds.length - 1].d)) + '</span></span>';
+  }
+
+  _lvDrivesBig() {
+    var s = this._score();
+    return '<span class="sk-ch"><span class="sk-n3">' + (s === undefined ? '…' : s === null ? '—' : s) + '</span><span class="sk-lab">Drives</span></span>' + (s === undefined ? '' : this._dbars(8, 84));
+  }
+
+  _healthSheet() {
+    var self = this, v = this._data.vehicle, h = this._sheetHead('Health');
+    var door = function (k, inner, cls) { var c = self._tileAt(k); return c ? '<button class="' + cls + '" data-act="tile" data-i="' + c.i + '">' + inner + '</button>' : ''; };
+    var row = function (k, label, val, cls) { return door(k, '<span class="sk-grow"><b>' + label + '</b></span><span class="m">' + val + '</span>', 'sk-li' + (cls ? ' late' : '')); };
+    var b = this._restVolts();
+    h += door('battery', '<span class="sk-n5' + (b && b.v < 12.2 ? ' al' : '') + '">' + (b ? b.v.toFixed(1) + '<span class="sk-u">V</span>' : '—') + '</span><span class="sk-lab">' + (b && b.charging ? 'Charging' : 'Battery') + '</span>' + this._voltChart(110), 'sk-card sk-g');
+    var tk = function (k, label) { var t = self._temp(k); return door(k, self._tank(t ? t.f / 2.6 : null, t ? Math.round(t.f) + '°' : '', 112, t && t.f > 235) + '<span class="sk-lab">' + label + '</span>', 'sk-g'); };
+    var tanks = tk('coolant', 'Coolant') + tk('trans', 'Transmission');
+    if (tanks) h += '<div class="sk-card"><div class="sk-two">' + tanks + '</div></div>';
+    var rows = '', tr = this._tileAt('trim');
+    if (tr) (tr.t.entities || []).filter(Boolean).forEach(function (e, i, a) {
+      var r = self._reading(e), x = r ? Math.round(r.v) : null, w = r ? Math.min(50, Math.abs(r.v) / 25 * 50) : 0, off = r && Math.abs(r.v) >= 10;
+      rows += door('trim', '<span class="sk-grow"><b>Fuel trim' + (a.length > 1 ? ' ' + (i + 1) : '') + '</b></span>' + (r ? '<span class="sk-trim"><i style="left:' + (r.v < 0 ? 50 - w : 50).toFixed(1) + '%;width:' + Math.max(2, w).toFixed(1) + '%"></i></span>' : '') +
+        '<span class="m" style="min-width:44px">' + (r ? (x < 0 ? '−' : x > 0 ? '+' : '') + Math.abs(x) + '%' : '—') + '</span>', 'sk-li' + (off ? ' late' : ''));
+    });
+    var c = this._codesNow();
+    if (c) rows += row('codes', 'Codes', c.n == null ? (c.on ? 'On' : '—') : c.n, c.on);
+    var sc = this._tileAt('since_clear');
+    if (sc) { var r2 = this._reading(sc.t.entity); rows += row('since_clear', 'Since cleared', r2 ? fmt(r2.v * (r2.unit === 'mi' ? 1 : 0.621371)) + ' <span class="sk-x">mi</span>' : '—'); }
+    if (this._tileAt('oil')) {
+      var it = this._items().find(function (i) { return i.id === 'oil'; }), L = it && it.status !== 'nolog' && it.remaining != null ? this._left(it) : null;
+      rows += row('oil', 'Oil', L ? esc(L.n) + ' <span class="sk-x">' + esc(L.u) + '</span>' : '—', L && L.late);
+    }
+    if (this._tileAt('parked')) rows += row('parked', 'Last stop', this._parkNow ? esc(this._parkNow[0]) : '—');
+    if (rows) h += '<div class="sk-card sk-list">' + rows + '</div>';
+    return h;
+  }
+
+  _drivesSheet() {
+    this._loadMotion();
+    var self = this, v = this._data.vehicle, e = v.economy || {}, s = this._score(), h = this._sheetHead('Drives');
+    var door = function (k, inner, cls) { var c = self._tileAt(k); return c ? '<button class="' + cls + '" data-act="tile" data-i="' + c.i + '">' + inner + '</button>' : ''; };
+    h += door('driving', '<span class="sk-n5">' + (s === undefined ? '…' : s === null ? '—' : s) + '</span><span class="sk-lab">Score</span>' + (s === undefined ? '' : this._dbars(8, 96)), 'sk-card sk-g');
+    var tk = (e.tanks || []).slice(-10), best = tk.length ? Math.max.apply(null, e.tanks.map(function (x) { return x.mpg; })) : null, line;
+    if (tk.length > 1) {
+      var lo = Math.min.apply(null, tk.map(function (x) { return x.mpg; })), hi = Math.max.apply(null, tk.map(function (x) { return x.mpg; })), sp = (hi - lo) || 1;
+      var pt = tk.map(function (x, i) { return [6 + i / (tk.length - 1) * 308, 66 - (x.mpg - lo) / sp * 56]; }), l = pt[pt.length - 1];
+      line = '<svg class="sk-line" viewBox="0 0 320 76" role="img" aria-label="Miles per gallon by tank"><polyline fill="none" stroke="var(--truck)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="' + pt.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ') + '"/><circle cx="' + l[0] + '" cy="' + l[1].toFixed(1) + '" r="5" fill="var(--truck)" stroke="var(--card)" stroke-width="2"/></svg>' +
+        '<span class="sk-ax"><span>Low ' + lo.toFixed(1) + '</span><span>High ' + hi.toFixed(1) + '</span></span>';
+    } else line = '<span class="sk-hatch" style="height:60px"></span>';
+    h += door('economy', '<span class="sk-n3">' + (e.mpg == null ? '—' : e.mpg.toFixed(1)) + '<span class="sk-u">mpg</span></span>' + line, 'sk-card sk-g');
+    var a = door('pace', '<span class="sk-n2">' + (v.pace == null ? '—' : fmt(v.pace)) + '<span class="sk-u">mi</span></span><span class="sk-lab">Per day</span>', 'sk-tile');
+    var b = door('economy', '<span class="sk-n2">' + (best == null ? '—' : best.toFixed(1)) + '</span><span class="sk-lab">Best mpg</span>', 'sk-tile');
+    return h + (a || b ? '<div class="sk-tiles two">' + a + b + '</div>' : '');
+  }
+
+  _logListSheet() {
+    var log = this._data.log || [];
+    return this._sheetHead('Log', '', log.length ? '<button class="sk-rd" data-act="export"' + (this._exporting ? ' disabled' : '') + ' aria-label="Service record" title="A printable service record and a CSV, e.g. for a sale">' + SK.share + '</button>' : '') +
+      '<div class="sk-n5 sk-in">' + log.length + '</div><div class="sk-card sk-list">' + this._logRows(log) + '</div><button class="sk-solid full" data-act="log">' + SK.plus + 'Log</button>';
+  }
+
+  _tireSheet(s) {
+    var v = this._data.vehicle, t = v.tires || {}, self = this;
+    var NM = { fl: 'Front left', fr: 'Front right', rl: 'Rear left', rr: 'Rear right' };
+    var P = ['fl', 'fr', 'rl', 'rr'];
+    var p = P.indexOf(s.pos) >= 0 ? s.pos : 'fl';
+    var r = t.now && t.now[p], st = this._tireState(t, p), marks = this._tireMarks();
+    var under = r && r.cold && t.placard ? Math.round(t.placard - r.psi) : 0;
+    if (!marks[p]) marks[p] = 'sel';
+    var html = this._sheetHead('Tires');
+    html += '<div class="sk-row sk-in" style="margin:0;align-items:flex-end"><div class="sk-grow"><span class="sk-n5' + (st === 'low' || st === 'flat' ? ' al' : '') + '">' + (r ? Math.round(r.psi) : '—') + '<span class="sk-u">psi</span></span><span class="sk-lab">' + NM[p] +
+      (r ? (r.cold ? '' : ' · start of a drive') : ' · no reading yet') + '</span></div>' + (under >= 1 ? '<span class="sk-over" style="position:static">' + under + ' under</span>' : '') + '</div>';
+    html += '<div class="sk-card sk-wheels" role="tablist" aria-label="Tire">' + this._over(250, marks) + P.map(function (q) {
+      var x = t.now && t.now[q], y = self._tireState(t, q);
+      return '<button role="tab" data-act="tpos" data-pos="' + q + '" class="' + (y === 'low' || y === 'flat' ? 'late' : '') + '" aria-label="' + NM[q] + '" aria-selected="' + (q === p) + '" style="' + (q[1] === 'l' ? 'left' : 'right') + ':16px;top:' + (16 + self._axle(q) * 250).toFixed(0) + 'px">' + (x ? Math.round(x.psi) : '—') + '</button>';
+    }).join('') + '</div>';
+    html += '<div class="sk-card">' + this._tireChart(t, p) + '</div>';
+    var w = t.warm && t.warm[p], tp = t.temp && t.temp[p];
+    var rows = [['Goal', t.placard ? fmt(t.placard) + ' psi' : '—'], ['Warm, end of drive', w == null ? '—' : Math.round(w) + ' psi'], ['Temperature', tp == null ? '—' : Math.round(tp) + '°F']];
+    var rot = this._items().find(function (i) { return i.id === 'rotate' || i.id === 'rotation' || /rotat/i.test(i.short || i.name || ''); });
+    html += '<div class="sk-card sk-list">' + rows.map(function (x) { return '<div class="sk-li"><b>' + x[0] + '</b><span class="m">' + x[1] + '</span></div>'; }).join('') + (rot ? this._sline(rot) : '') + '</div>';
+    if (st === 'low' || st === 'flat') html += '<button class="sk-solid full" data-act="tirefix" data-pos="' + p + '">' + I.check + 'Log tire repair</button>';
+    return html;
+  }
+
   _open(sheet) {
+    /* Opened from a section sheet, a sheet closes back to it rather than all the way out. */
+    var from = this._sheet;
+    if (from && SECTIONS[from.kind] && !SECTIONS[sheet.kind] && !sheet.back) sheet.back = from;
     this._sheet = sheet;
     this._armed = null;
     this._renderSheet(false);
@@ -2618,7 +2605,7 @@ class GaragePanel extends HTMLElement {
   _renderSheet(keep) {
     var s = this._sheet;
     if (!s || !this._data || !this._data.vehicle) return;
-    var body = s.kind === 'item' ? this._itemSheet(s.n) : s.kind === 'poster' ? this._posterSheet() : s.kind === 'catchup' ? this._catchSheet(s) : s.kind === 'odo' ? this._odoSheet() : s.kind === 'tire' ? this._tireSheet(s) : s.kind === 'tile' ? this._tileSheet(s) : s.kind === 'day' ? this._daySheet(s) : s.kind === 'receipt' ? this._receiptSheet(s) : this._logSheet(s);
+    var body = s.kind === 'item' ? this._itemSheet(s.n) : s.kind === 'poster' ? this._posterSheet() : s.kind === 'catchup' ? this._catchSheet(s) : s.kind === 'odo' ? this._odoSheet() : s.kind === 'tire' ? this._tireSheet(s) : s.kind === 'tile' ? this._tileSheet(s) : s.kind === 'day' ? this._daySheet(s) : s.kind === 'receipt' ? this._receiptSheet(s) : s.kind === 'service' ? this._serviceSheet(s) : s.kind === 'health' ? this._healthSheet() : s.kind === 'drives' ? this._drivesSheet() : s.kind === 'loglist' ? this._logListSheet() : this._logSheet(s);
     var inner = this._sw.querySelector('.sheet .in');
     if (keep && inner) { var y = inner.scrollTop; inner.innerHTML = body; inner.scrollTop = y; return; }
     this._sw.innerHTML = '<div class="scrim" data-act="close"></div><div class="sheet" role="dialog" aria-modal="true"><div class="in">' + body + '</div></div>';
@@ -2631,8 +2618,8 @@ class GaragePanel extends HTMLElement {
     });
   }
 
-  _sheetHead(title, nb) {
-    return '<div class="grab" aria-hidden="true"></div><div class="shd">' + (nb || '') + '<span class="t">' + esc(title) + '</span><button class="x" data-act="close" aria-label="Close">' + I.x + '</button></div>';
+  _sheetHead(title, nb, extra) {
+    return '<div class="grab" aria-hidden="true"></div><div class="shd">' + (nb || '') + '<span class="t">' + esc(title) + '</span>' + (extra || '') + '<button class="x" data-act="close" aria-label="Close">' + I.x + '</button></div>';
   }
 
   _itemSheet(n) {
@@ -2913,12 +2900,18 @@ class GaragePanel extends HTMLElement {
       this._write({ type: 'garage/set_odometer', miles: miles }, UNIT === 'h' ? 'Hours saved' : 'Mileage saved');
       return;
     }
-    if (a === 'zone') { this._zone = this._zone === el.dataset.z ? null : el.dataset.z; this._render(); return; }
+    if (a === 'zone') { this._open({ kind: 'service', zone: el.dataset.z }); return; }
+    if (SECTIONS[a]) { this._open({ kind: a }); return; }
+    if (a === 'stab') {
+      if (this._sheet && this._sheet.kind === 'service') { this._sheet.tab = el.dataset.t; this._renderSheet(true); }
+      else { this._wtab = el.dataset.t; this._render(); }
+      return;
+    }
     if (a === 'item') { this._open({ kind: 'item', n: n }); return; }
     if (a === 'poster') { this._open({ kind: 'poster' }); return; }
     if (a === 'close') {
-      /* A receipt opened from an entry goes back to that entry, not all the way out. */
-      if (this._sheet && (this._sheet.kind === 'receipt' || this._sheet.kind === 'day') && this._sheet.back) { this._open(this._sheet.back); return; }
+      /* A sheet opened from another goes back to it, not all the way out. */
+      if (this._sheet && this._sheet.back) { this._open(this._sheet.back); return; }
       this._close(); return;
     }
     if (a === 'tire') { this._open({ kind: 'tire', pos: el.dataset.pos }); return; }
@@ -2936,16 +2929,12 @@ class GaragePanel extends HTMLElement {
     if (a === 'export') { this._export(); return; }
     if (a === 'receipt') { this._open({ kind: 'receipt', name: el.dataset.name, back: this._sheet }); return; }
     if (a === 'ropen') { this._ropen(el.dataset.name); return; }
-    if (a === 'all') { this._showAll = !this._showAll; this._render(); return; }
     if (a === 'log') { this._open({ kind: 'log', sel: n ? [n] : [] }); return; }
     if (a === 'catchup') {
       var nl = this._items().filter(function (i) { return i.status === 'nolog'; }).map(function (i) { return i.n; });
       this._open({ kind: 'catchup', items: nl, ans: {}, visit: null });
       return;
     }
-    if (a === 'stop') { this._stop = +el.dataset.b; this._render(); return; }
-    if (a === 'good') { this._showGood = !this._showGood; this._render(); return; }
-    if (a === 'nolog') { this._showNolog = !this._showNolog; this._render(); return; }
     if (a === 'cu') {
       this._cuSync();
       var cs = this._sheet, ca = cs.ans[n] = cs.ans[n] || {};

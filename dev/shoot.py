@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import sys
 from datetime import date
 from pathlib import Path
@@ -42,13 +43,13 @@ def fixture(folder: Path, odometer: float | None, schedule_id: str, states: dict
     st_file = folder / "stats.json"
     stats = json.loads(st_file.read_text()) if st_file.exists() else gst.empty()
     last = stats.get("fuel_last") or {}
-    eco = gst.economy(stats, 79.9, odometer, last.get("litres"))
+    eco = gst.economy(stats, TANK_L, odometer, last.get("litres"))
     mpg = eco["mpg"] or settings.get("mpg")
     vehicle = {
         "entry_id": "dev", "name": name or ("Tacoma" if "taco" in folder.name.lower() else "Example"), "error": None,
         "storage": {"mounted": True, "exists": True, "has_log": True}, "odometer": odometer,
         "odometer_as_of": "2026-01-01T00:00:00+00:00", "odometer_entity": None if typed else ODO_ENTITY,
-        "fuel_entity": None if typed else FUEL_ENTITY, "tank_l": 79.9,
+        "fuel_entity": None if typed else FUEL_ENTITY, "tank_l": TANK_L,
         "fuel": None, "schedule": s, "summary": sched.summary(st, len(log)), "pace": None if pace is None else round(pace, 1),
         "points": sorted([e["date"], e["odometer"]] for e in log if e.get("odometer") is not None),
         "items": [x.as_dict() for x in st],
@@ -84,6 +85,7 @@ def fixture(folder: Path, odometer: float | None, schedule_id: str, states: dict
 
 TIRES_DEMO = "file"
 FUEL_ENTITY = "sensor.dev_fuel"
+TANK_L = 79.9
 ODO_ENTITY = "sensor.dev_odometer"
 
 
@@ -124,7 +126,7 @@ var states = {}; Object.keys(FIX.states).forEach(function(k){ var x = FIX.states
 var hass = { states: states, themes: {darkMode: __DARK__},
   callWS: async function(m){ if (m.type === 'garage/get') return FIX; if (m.type === 'garage/motion') return FIX.vehicle._motion || {days: [], records: null, board: []}; if (m.type === 'garage/days') return {days: FIX.vehicle._days || []}; return {result: {id: 'x'}, vehicle: FIX.vehicle}; },
   callApi: async function(method, path){ if (__LIVE__ && path.indexOf('history/period/') === 0) { var r = await fetch('/api/' + path); return r.json(); } return []; },
-  fetchWithAuth: function(u){ return fetch(u.indexOf('night=1') >= 0 ? '/truck-night.png' : '/truck.png'); } };
+  fetchWithAuth: function(u){ return fetch(u.indexOf('top=1') >= 0 ? '/top.webp' : u.indexOf('night=1') >= 0 ? '/truck-night.png' : '/truck.png'); } };
 var tag = [...document.querySelectorAll('script')].length && Object.keys(window).length;
 customElements.whenDefined('__TAG__').then(function(){
   var el = document.createElement('__TAG__'); el.hass = hass; el.narrow = __NARROW__; document.body.appendChild(el); window.el = el; });
@@ -161,6 +163,7 @@ def main() -> None:
     ap.add_argument("--battery", help="the dongle supply-voltage entity (battery_entity option)")
     ap.add_argument("--live-history", action="store_true",
                     help="answer history calls from live HA (HOMEASSISTANT_URL/_TOKEN from a .env above cwd, or --env)")
+    ap.add_argument("--tank", type=float, default=79.9, help="tank size in litres")
     ap.add_argument("--fuel-entity", default="sensor.dev_fuel")
     ap.add_argument("--odo-entity", default="sensor.dev_odometer")
     ap.add_argument("--env", help="path to the .env holding HOMEASSISTANT_URL and HOMEASSISTANT_TOKEN")
@@ -169,8 +172,8 @@ def main() -> None:
     a = ap.parse_args()
     global TIRES_DEMO
     TIRES_DEMO = a.tires
-    global FUEL_ENTITY, ODO_ENTITY
-    FUEL_ENTITY, ODO_ENTITY = a.fuel_entity, a.odo_entity
+    global FUEL_ENTITY, ODO_ENTITY, TANK_L
+    FUEL_ENTITY, ODO_ENTITY, TANK_L = a.fuel_entity, a.odo_entity, a.tank
     from playwright.sync_api import sync_playwright
 
     folder = Path(a.folder)
@@ -183,6 +186,7 @@ def main() -> None:
     tag = "garage-panel-" + ver.replace(".", "-")
     img = next((folder / n for n in ("truck.png", "truck.jpg", "vehicle.png", "vehicle.jpg") if (folder / n).exists()), None)
     night = next((folder / n for n in ("truck-night.png", "vehicle-night.png") if (folder / n).exists()), img)
+    top = next((folder / n for n in ("top.webp", "top.png") if (folder / n).exists()), None)
     OUT.mkdir(parents=True, exist_ok=True)
     live = _env(a.env, a.url) if a.live_history else None
 
@@ -198,6 +202,8 @@ def main() -> None:
                 r.fulfill(body=night.read_bytes(), content_type="image/png")
             elif u.endswith("/truck.png") and img:
                 r.fulfill(body=img.read_bytes(), content_type="image/png")
+            elif u.endswith("/top.webp"):
+                r.fulfill(status=200 if top else 404, body=top.read_bytes() if top else b"", content_type="image/webp")
             elif live and "/api/history/period/" in u:
                 import urllib.request
                 q = u.split("/api/", 1)[1]
@@ -216,10 +222,10 @@ def main() -> None:
         return errors
 
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = p.chromium.launch(executable_path=os.environ.get("CHROME") or None)
         shots = []
-        for name, w, h, dark, narrow in [("phone-light", 390, 2700, False, True), ("phone-dark", 390, 2700, True, True),
-                                         ("desktop", 1400, 1500, False, False)]:
+        for name, w, h, dark, narrow in [("phone-light", 390, 844, False, True), ("phone-dark", 390, 844, True, True),
+                                         ("desktop", 1280, 800, False, False), ("desktop-dark", 1280, 800, True, False)]:
             pg = b.new_page(viewport={"width": w, "height": h}, device_scale_factor=2 if w < 500 else 1)
             errs = page_for(pg, dark, narrow)
             sw = pg.evaluate("() => { const r = el.shadowRoot.querySelector('.scroll'); return [r.scrollWidth, r.clientWidth]; }")
@@ -240,18 +246,30 @@ def main() -> None:
                 pg.evaluate("s => el.shadowRoot.querySelector(s).click()", sel)
             pg.wait_for_timeout(500)
             pg.screenshot(path=str(OUT / f"{nm}.png"))
-            pg.evaluate("() => el.shadowRoot.querySelector('[data-act=close].x').click()")
+            pg.evaluate("() => el._close()")
             pg.wait_for_timeout(400)
+        for nm, sh in [("section-next", {"kind": "service"}), ("section-later", {"kind": "service", "tab": "later"}),
+                       ("section-never", {"kind": "service", "tab": "never"}), ("section-health", {"kind": "health"}),
+                       ("section-drives", {"kind": "drives"}), ("section-log", {"kind": "loglist"})]:
+            if nm in ("section-health", "section-drives") and fix["vehicle"]["schedule"].get("unit") == "h":
+                continue
+            pg.evaluate("s => el._open(s)", sh)
+            pg.wait_for_timeout(2500 if live else 500)
+            pg.screenshot(path=str(OUT / f"{nm}.png"))
+            pg.evaluate("() => el._close()")
+            pg.wait_for_timeout(350)
         # A receipt: open the first entry that has one, then its picture.
         rid = next((e["id"] for e in fix["log"] if fix["receipts"].get(e["id"])), None)
         if rid:
+            pg.evaluate("() => el._open({ kind: 'loglist' })")
+            pg.wait_for_timeout(400)
             pg.evaluate("id => el.shadowRoot.querySelector('[data-act=edit][data-id=\"' + id + '\"]').click()", rid)
             pg.wait_for_timeout(600)
             pg.screenshot(path=str(OUT / "sheet-edit-receipt.png"))
             pg.evaluate("() => el.shadowRoot.querySelector('[data-act=receipt]').click()")
             pg.wait_for_timeout(600)
             pg.screenshot(path=str(OUT / "sheet-receipt.png"))
-            pg.evaluate("() => el.shadowRoot.querySelector('[data-act=close].x').click()")
+            pg.evaluate("() => el.shadowRoot.querySelector('.sheet [data-act=close]').click()")
             pg.wait_for_timeout(400)
             back = pg.evaluate("() => el._sheet && el._sheet.kind")
             shots.append(("receipt-close-returns-to", [] if back == "log" else ["closed to " + str(back)], None))

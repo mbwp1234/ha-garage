@@ -23,7 +23,7 @@ def test_typed_mileage_is_wired_end_to_end():
 
 
 def test_picture_tile_follows_the_theme():
-    rule = re.search(r"'\.garage\{[^']*\}'", JS).group(0)
+    rule = re.search(r"'[^']*\.sk-veh\{[^']*\}", JS).group(0)
     assert "var(--imgbg)" in rule and "#0B0F16" not in rule
     assert JS.count("--imgbg:") == 2      # one per theme
 
@@ -33,7 +33,9 @@ def test_month_limits_are_shown_where_intervals_are():
 
 
 def test_new_vehicle_hero_never_says_all_good():
-    assert "never logged" in JS and "var fresh0 =" in JS
+    hero = JS.split("  _hero(v) {")[1].split("\n  }\n")[0]
+    assert "this._fresh0() || !lead" in hero and "never logged" in hero and "Catch up" in hero
+    assert "All good" not in hero
 
 
 def test_every_label_fits_the_list_column():
@@ -63,23 +65,25 @@ def test_harness_sets_hass_before_narrow_like_home_assistant():
 
 def test_map_groups_visits_by_due_distance_not_pixels():
     """v0.7: stops were buckets 9% of the strip wide (~5k mi), so "Next stop 85.7k - 92.0k"
-    sold ten months of driving as one visit. Visits are now grouped by due distance."""
-    body = JS.split("  _road(v) {")[1].split("\n  _list(v) {")[0]
-    assert "i.due_at - last.at <= 1000 && days <= 30" in body
-    assert "'Next visits'" in body and "<b>Next known</b>" in body
-    assert "mi/day" not in body            # the Pace tile owns pace
-    assert 'class="nologrow"' not in body  # the list owns never-logged
+    sold ten months of driving as one visit. Visits are grouped by due distance."""
+    assert "i.due_at - last.at <= 1000 && days <= 30" in JS
+    # the road and the service list draw the same visits, so they can never disagree
+    for f in ("  _road(v) {", "  _serviceBody(s, inline) {"):
+        body = JS.split(f)[1].split("\n  }\n")[0]
+        assert "this._visits()" in body and "mi/day" not in body
 
 
-def test_never_logged_folds_and_toggles():
-    assert "data-act=\"nolog\"" in JS and "a === 'nolog'" in JS
-    assert "this._showNolog = false" in JS
+def test_never_logged_has_its_own_tab():
+    body = JS.split("  _serviceBody(s, inline) {")[1].split("\n  }\n")[0]
+    assert "i.status === 'nolog'" in body and "'never'" in body
+    assert "a === 'stab'" in JS and 'data-act="stab"' in JS
 
 
-def test_hero_does_not_repeat_the_list():
-    body = JS.split("  _hero(v) {")[1].split("\n  _layoutPills() {")[0]
-    branch = body.split("} else if (s.over || s.soon) {")[1].split("} else if (fresh0) {")[0]
-    assert "chips = [];" in branch
+def test_hero_names_one_item_and_no_more():
+    """The hero carries the next item alone; the count chip is the roll-up beside it."""
+    body = JS.split("  _hero(v) {")[1].split("\n  }\n")[0]
+    assert "this._byNeed()[0]" in body and body.count("lead.name") == 1
+    assert "' overdue'" in body and "' soon'" in body
 
 
 def test_dark_theme_asks_for_the_night_picture_and_refetches_on_a_flip():
@@ -90,45 +94,36 @@ def test_dark_theme_asks_for_the_night_picture_and_refetches_on_a_flip():
 
 
 def test_tires_are_drawn_opened_and_repaired_end_to_end():
-    assert "this._hero(v) + this._tiresCard(v)" in JS
+    assert "this._live('tires')" in JS and "this._gauges(v) + this._road(v)" in JS
     assert "s.kind === 'tire' ? this._tireSheet(s)" in JS
     assert "type: 'garage/tire_repaired'" in JS
     assert '"garage/tire_repaired"' in INIT and "register_command(hass, ws_tire_repaired)" in INIT
     assert '"tires": rt.tire_summary()' in INIT
-    # phone order: the tires card sits right under the picture
-    # v0.21.0: the overdue list sits between the hero and the tires
-    assert ".hero{order:1}.list.lead{order:2}.tires{order:3}" in JS
-    # live stats before the service map: read every visit, the map maybe monthly
-    assert "#tiles{order:4}.roadcard{order:5}" in JS
-    assert "this._tiresCard(v) + this._tiles() + this._road(v)" in JS
 
 
-def test_tires_card_is_four_corner_tiles():
-    """v0.13: a tile per corner, laid out like the truck, the wheel sagging with its pressure."""
-    card = JS.split("  _tiresCard(v) {")[1].split("\n  _tireSheet(")[0]
-    assert "tile('fl') + tile('fr') + tile('rl') + tile('rr')" in card
-    # every tile is tappable when the tires report, and opens that tire's sheet
-    assert 'data-act="tire" data-pos="\' + p + \'"' in card
-    glyph = JS.split("  _tireSvg(psi, placard, w, street) {")[1].split("\n  _tireState(")[0]
-    # round at the placard, pancaked at half of it
-    assert "(placard - psi) / (placard * 0.5)" in glyph
-    # the TRD wheel rides the sagging axle; a car gets street tread
-    assert "TRD_WHEEL" in glyph and "c.body === 'car'" in card
-    # no reading is a hatched outline and a dash, never a zero
-    assert 'fill="url(#gth)"' in glyph and '<span class="psi miss">—</span>' in card
-    # the old top-down truck is gone
-    assert "_tireBody" not in JS and ".tires .tgrid" not in JS
+def test_tires_card_is_the_vehicle_from_above():
+    """v0.29: one number per corner around the overhead; the marked tire is the low one."""
+    card = JS.split("  _lvTires() {")[1].split("\n  }\n")[0]
+    assert "this._over(104, marks)" in card
+    assert "Math.round(r.psi) : '—'" in card       # no reading is a dash, never a zero
+    assert "'No reading'" in card
+    # the card opens on the tire that needs looking at
+    assert "data-pos=\"' + (marks[0] || 'fl') + '\"" in JS
+    # and the sheet switches between all four
+    sheet = JS.split("  _tireSheet(s) {")[1].split("\n  }\n")[0]
+    assert 'data-act="tpos" data-pos="' in sheet and "a === 'tpos'" in JS
 
 
 def test_every_tile_opens_a_sheet():
     """v0.9: tiles painted a value and nothing bound a tap, so Fuel or Battery opened nothing."""
     tt = re.search(r"var TT = \{(.*?)\};", JS, re.S).group(1)
     kinds = set(re.findall(r"(\w+): \['", tt))
-    drawn = set(re.findall(r"t\.kind === '(\w+)'", JS.split("  _tile(t) {")[1].split("\n  _arc(")[0]))
+    drawn = set(re.findall(r"_tileAt\('(\w+)'\)", JS))
+    assert len(drawn) >= 8
     assert drawn <= kinds, drawn - kinds
     for k in kinds:
         assert f"  _ts_{k}(t, s) {{" in JS, k
-    assert "data-act=\"tile\" data-i=\"' + i + '\"" in JS and "a === 'tile'" in JS
+    assert "data-act=\"tile\" data-i=\"' + c.i + '\"" in JS and "a === 'tile'" in JS
     assert "s.kind === 'tile' ? this._tileSheet(s)" in JS
     assert "a === 'trange'" in JS and "a === 'moreinfo'" in JS and "'hass-more-info'" in JS
 
@@ -157,9 +152,10 @@ def test_rest_never_draws_a_charging_voltage():
 
 def test_hours_vehicle_page_is_wired():
     # Each piece written AND called from the render, not just defined.
-    for fn in ("_hhero(v) {", "_season(v) {", "_hlist(v) {", "_hItemBody(st, sc, v, n) {"):
+    for fn in ("_season() {", "_hrows() {", "_hItemBody(st, sc, v, n) {"):
         assert fn in JS
-    assert "this._hhero(v) + this._season(v)" in JS and "this._hlist(v) + this._logCard" in JS
+    page = JS.split("  _page(v, log) {")[1].split("\n  }\n")[0]
+    assert page.count("this._season()") == 2 and page.count("this._hrows()") == 2   # phone and desktop
     assert "if (UNIT === 'h') return html + this._hItemBody(st, sc, v, n);" in JS
     assert "UNIT = (v.schedule && v.schedule.unit) || 'mi';" in JS
     assert JS.count("UNIT === 'h'") >= 8
@@ -176,8 +172,9 @@ def test_receipts_are_wired_end_to_end():
     assert 'url = "/api/garage/{entry_id}/receipt/{name}"' in INIT and 'url = "/api/garage/{entry_id}/receipt"' in INIT
 
 
-def test_receipt_close_returns_to_its_entry():
-    assert "(this._sheet.kind === 'receipt' || this._sheet.kind === 'day') && this._sheet.back) { this._open(this._sheet.back)" in JS
+def test_close_returns_to_the_sheet_it_came_from():
+    assert "if (this._sheet && this._sheet.back) { this._open(this._sheet.back); return; }" in JS
+    assert "SECTIONS[from.kind] && !SECTIONS[sheet.kind] && !sheet.back) sheet.back = from;" in JS
 
 
 def test_vehicles_live_in_the_house_bar():
@@ -194,24 +191,19 @@ def test_catch_up_rows_do_not_inherit_the_button_height():
     assert "'.cus .cu{height:auto;" in JS
 
 
-def test_unread_tiles_fold_into_one_chip_row():
-    """v0.21.0: a tile with no reading is hidden and named in #deadtiles."""
-    assert 'data-miss="\' + esc(label) + \'"' in JS
-    assert "el.hidden = !!m;" in JS
-    assert '<div class="deadrow" id="deadtiles" hidden></div>' in JS
-    assert "row.hidden = !dead.length;" in JS
-    assert "(lead ? ' lead' : '')" in JS
+def test_a_missing_reading_is_never_a_zero():
+    fuel = JS.split("  _lvFuel() {")[1].split("\n  }\n")[0]
+    assert "No reading" in fuel
+    for f in ("  _lvDrives() {", "  _lvMpg() {"):
+        assert "'—'" in JS.split(f)[1].split("}\n")[0]
 
 
 def test_a_car_is_not_drawn_as_the_truck():
-    """v0.24: the Kona wore the Tacoma's TRD wheel, A/T sidewall and pickup glyph."""
-    glyph = JS.split("  _tireSvg(psi, placard, w, street) {")[1].split("\n  _tireState(")[0]
-    # the car's own wheel, scaled into a low-profile tire, sagging half as far so a flat
-    # never pushes the bigger wheel through the ground line
-    assert "(street ? CAR_WHEEL : TRD_WHEEL)" in glyph and "scale(1.3)" in glyph
-    assert "cy = 37 + (street ? 5 : 10) * d" in glyph and "R - gr - (street ? 2.4 : 5.6)" in glyph
-    # the map's "now" marker and the no-picture fallback follow the body, never I.truck outright
-    assert "' + I.truck + '" not in JS and JS.count("this._glyph()") == 3
+    """v0.24: the Kona wore the Tacoma's wheel, sidewall and pickup glyph."""
+    over = JS.split("  _over(H, marks) {")[1].split("\n  }\n")[0]
+    assert "body === 'car' ? 'car' : 'truck'" in over and "TOP_TIRES[body]" in over
+    # the no-picture fallback follows the body, never I.truck outright
+    assert "' + I.truck + '" not in JS and "this._glyph()" in JS
     assert "c.body === 'car' ? I.car : I.truck" in JS
     # sentences a car can reach name a car
     for s in ("after the truck has", "when the truck has", "'truck not reporting'", "'Truck’s reminder'", "The truck’s reminder"):
@@ -240,8 +232,9 @@ def test_driving_is_asked_for_drawn_and_refreshed():
     body = JS.split("  async _loadMotion() {")[1].split("\n  }\n")[0]
     assert "type: 'garage/motion'" in body and "this._paintTiles();" in body and "this._renderSheet(true)" in body
     # the score is not a zero while it loads, nor when there is nothing to score
-    tile = JS.split("if (t.kind === 'driving') {")[1].split("if (t.kind === 'fuel')")[0]
-    assert "mo === undefined" in tile and "mr.smooth == null" in tile
+    score = JS.split("  _score() {")[1].split("\n  }\n")[0]
+    assert "mo === undefined" in score and "r.smooth != null ? r.smooth : null" in score
+    assert "this._live('drives')" in JS
     day = JS.split("  _daySheet(s) {")[1].split("\n  }\n")[0]
     assert "z.a < x.b && z.b > x.a" in day and "q.smooth" in day
     # Left out on purpose: no launch times and no bumps on the page
@@ -251,5 +244,33 @@ def test_driving_is_asked_for_drawn_and_refreshed():
 
 def test_parked_time_survives_a_restart():
     # last_updated is re-stamped by every restart; the integration's own date is not
-    head = JS.split("var live = this._running();")[1].split("var html = head;")[0]
-    assert head.index("v.odometer_as_of") < head.index("src.last_updated")
+    asof = JS.split("var asOf = ")[1].split(";")[0]
+    assert asof.index("v.odometer_as_of") < asof.index("src.last_updated")
+
+
+def test_the_overhead_picture_is_asked_for_and_served():
+    assert JS.count("this._loadTop();") == 1 and "/image?top=1" in JS
+    assert 'TOP_NAMES = ("top.webp", "top.png")' in INIT
+
+
+def test_section_sheets_open_and_stay_live():
+    for k, f in (("service", "_serviceSheet(s)"), ("health", "_healthSheet()"), ("drives", "_drivesSheet()"), ("loglist", "_logListSheet()")):
+        assert f"s.kind === '{k}' ? this.{f}" in JS, k
+        assert f"  {f} {{" in JS
+        assert f"{k}: 1" in JS.split("var LIVE_SHEETS = {")[1].split("}")[0], k
+
+
+def test_every_tile_kind_still_has_a_door():
+    """The old page had a tile per reading. Each one must still open from somewhere."""
+    kinds = set(re.findall(r"(\w+): \['", re.search(r"var TT = \{(.*?)\};", JS, re.S).group(1)))
+    page = JS.split("  _head(v) {")[1].split("\n  _render() {")[0] + JS.split("  _healthSheet() {")[1].split("\n  _logListSheet() {")[0]
+    for k in kinds:
+        assert f"'{k}'" in page or f"{k}:" in page, k
+
+
+def test_the_overdue_stop_does_not_borrow_an_old_class():
+    """`.now` is the old season marker, absolutely positioned: reusing it dropped the overdue
+    group on top of the tabs. Only real data with something overdue showed it."""
+    assert JS.count("(x.over ? ' sk-od' : '')") == 2
+    assert "? ' now'" not in JS
+    assert ".sk-vst.sk-od > i{" in JS and ".sk-road .st.sk-od{" in JS
