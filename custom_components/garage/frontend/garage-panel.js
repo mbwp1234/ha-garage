@@ -11,7 +11,7 @@
  */
 (function () {
 'use strict';
-var VERSION = '0.29.0';
+var VERSION = '0.29.1';
 
 // A day's fuel: the airflow (MAF) figure when the dongle has it. The gauge figure is a
 // difference of two tank readings that slosh by a litre or two, which over a 14-mile day
@@ -269,7 +269,7 @@ var CSS = [
 '.rview img{display:block;width:100%;height:auto;border-radius:14px;background:var(--card2)}',
 /* v0.29 one screen per vehicle, in the house look */
 '.al{color:var(--al)}',
-'.app{max-width:560px;min-height:100%;margin:0 auto;padding:max(22px,env(safe-area-inset-top,0px)) 14px calc(var(--house-b,0px) + 20px);display:flex;flex-direction:column;gap:14px}',
+'.app{max-width:560px;min-height:100%;margin:0 auto;padding:max(14px,calc(env(safe-area-inset-top,0px) - var(--g-top,0px))) 14px calc(var(--house-b,0px) + 8px);display:flex;flex-direction:column;gap:12px}',
 '.app.wide{max-width:1480px;height:100%;padding:24px 28px}',
 '.sk-hd{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:0 6px}',
 '.sk-sm{display:inline-flex;align-items:center;gap:7px;position:relative;font-size:13px;font-weight:600;color:var(--dim)}',
@@ -277,7 +277,11 @@ var CSS = [
 '.sk-odo::after{content:"";position:absolute;inset:-14px -10px}',
 '.sk-ttl{margin:0;font-size:32px;font-weight:700;letter-spacing:-.03em;line-height:1.15}',
 '.sk-on{display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:var(--ok)}',
-'.sk-page{display:flex;flex-direction:column;gap:14px}',
+'.sk-page{flex:1 0 auto;display:flex;flex-direction:column;gap:12px}',
+/* On a phone the picture takes the height the rest leaves, so the last row ends above the dock. */
+'.sk-page:not(.wide) > .sk-hero{flex:1 0 auto;display:flex;flex-direction:column;max-height:350px;padding:10px 10px 14px}',
+'.sk-page:not(.wide) > .sk-hero .sk-veh{flex:1 0 132px;height:auto;border-radius:16px}',
+'.sk-page:not(.wide) > .sk-hero .sk-row{padding:0 6px;margin-top:12px}',
 '.sk-page.wide{flex:1;min-height:0;display:grid;grid-template-columns:1.25fr 1.1fr .85fr;gap:16px}',
 '.sk-page.wide.two{grid-template-columns:1.25fr 1fr}',
 '.sk-col{display:flex;flex-direction:column;gap:16px;min-width:0;min-height:0}',
@@ -351,7 +355,7 @@ var CSS = [
 '.sk-season .mo{margin-top:9px;font-size:11px;font-weight:600;color:var(--dim);text-align:center}',
 '.sk-tiles{display:grid;gap:8px}',
 '.sk-tiles.two{grid-template-columns:1fr 1fr}',
-'.sk-tile{display:flex;flex-direction:column;justify-content:space-between;min-width:0;min-height:78px;padding:12px 12px 11px;border-radius:20px;background:var(--card);box-shadow:var(--shadow);text-align:left}',
+'.sk-tile{display:flex;flex-direction:column;justify-content:space-between;min-width:0;min-height:70px;padding:10px 12px;border-radius:20px;background:var(--card);box-shadow:var(--shadow);text-align:left}',
 '.sk-tile .sk-lab{font-size:12px}',
 '.sk-list{display:block}',
 '.sk-card.sk-list{padding-top:6px;padding-bottom:6px}',
@@ -672,10 +676,15 @@ class GaragePanel extends HTMLElement {
 
   connectedCallback() {
     var self = this;
-    requestAnimationFrame(function () {
-      var top = self.getBoundingClientRect().top;
-      self.style.setProperty('--g-top', Math.max(0, Math.round(top)) + 'px');
-    });
+    /* Where the panel starts. The HA app already moves it below the clock, so the page only
+       pads for whatever part of the inset is left. Measured again if the window changes. */
+    if (!this._onTop) this._onTop = function () {
+      requestAnimationFrame(function () {
+        if (self.isConnected) self.style.setProperty('--g-top', Math.max(0, Math.round(self.getBoundingClientRect().top)) + 'px');
+      });
+    };
+    this._onTop();
+    window.addEventListener('resize', this._onTop);
     if (!this._poll) this._poll = setInterval(function () { if (!document.hidden) self._load(); }, 60000);
     /* HA keeps the panel element between visits, so a second tap from the dashboard
        (the Kona after the Tacoma) arrives as a navigation, not a new element. */
@@ -703,6 +712,7 @@ class GaragePanel extends HTMLElement {
   disconnectedCallback() {
     clearInterval(this._poll); this._poll = null;
     if (this._onNav) { window.removeEventListener('location-changed', this._onNav); this._onNav = null; }
+    if (this._onTop) window.removeEventListener('resize', this._onTop);
     if (this._bar) { this._bar.remove(); this._bar = null; }
   }
 
@@ -1228,6 +1238,7 @@ class GaragePanel extends HTMLElement {
   }
 
   _render() {
+    if (this._onTop) this._onTop();
     if (!this._root) return;
     this._houseBar();
     var d = this._data, v = d && d.vehicle;
