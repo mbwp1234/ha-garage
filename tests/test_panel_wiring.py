@@ -10,9 +10,9 @@ INIT = (ROOT / "__init__.py").read_text()
 
 
 def test_vehicle_switcher_is_drawn_and_handled():
-    assert "this._tabs(d)" in JS and "_tabs(d) {" in JS
-    assert "a === 'veh'" in JS and "this._entry = id" in JS
+    assert "  _houseBar() {" in JS and "  _veh(id) {" in JS and "this._entry = id" in JS
     assert '"summary": {k: r.summary.get(k, 0) for k in ("over", "soon", "nolog")}' in INIT
+    assert '"unit": r.schedule.get("unit", "mi")' in INIT
 
 
 def test_typed_mileage_is_wired_end_to_end():
@@ -52,7 +52,7 @@ def test_dashboard_deep_link_switches_vehicle_on_navigation():
 def test_header_renders_before_any_data():
     """HA sets `narrow` before garage/get answers, so the header (and its tabs) renders with
     no data. v0.7.0-0.7.1 read d.vehicles off null there and the panel never opened."""
-    body = JS.split("_tabs(d) {")[1].split("\n  }\n")[0]
+    body = JS.split("_houseBar() {")[1].split("\n  }\n")[0]
     assert "(d && d.vehicles)" in body and "d && d.vehicle && d.vehicle.entry_id" in body
 
 
@@ -180,28 +180,18 @@ def test_receipt_close_returns_to_its_entry():
     assert "(this._sheet.kind === 'receipt' || this._sheet.kind === 'day') && this._sheet.back) { this._open(this._sheet.back)" in JS
 
 
-def test_home_orb_goes_back_to_skylight_on_a_phone():
-    assert '<button class="homeorb" data-act="home" hidden>' in JS
-    assert "querySelector('.homeorb').hidden = !this._narrow" in JS  # phone only, bottom left
-    assert "if (a === 'home') {" in JS and "window.PurdyHouseDrawer.home() : '/skylight-phone'" in JS
-    assert "new Event('location-changed'" in JS
+def test_vehicles_live_in_the_house_bar():
+    """0.28.0: Home, one tab per vehicle and Apps, along the bottom; nothing at the top."""
+    assert "/* house-nav v3 BEGIN" in JS and "house-nav v3 END */" in JS
+    assert "window.PurdyHouse.bar(o)" in JS and "onTab: function (k) { self._veh(k); }" in JS
+    assert "badge: over || ''" in JS
+    assert "homeorb" not in JS and "vtab" not in JS and "_menuShown" not in JS
+    assert "if (this._bar) { this._bar.remove(); this._bar = null; }" in JS  # leaves with the panel
 
 
 def test_catch_up_rows_do_not_inherit_the_button_height():
     # .cu is both the 44px "Catch up" button and a catch-up sheet row: the row clipped its own text.
     assert "'.cus .cu{height:auto;" in JS
-
-
-def test_menu_button_shows_when_the_sidebar_is_always_hidden():
-    assert "_menuShown() { return !!this._narrow || !!(this._hass && this._hass.dockedSidebar === 'always_hidden'); }" in JS
-    assert "(this._menuShown() ? '<button class=\"iconbtn\" data-act=\"menu\"" in JS
-    assert "if (sbh !== this._sbHidden) { this._sbHidden = sbh; this._render(); return; }" in JS
-
-
-def test_menu_opens_the_house_drawer_on_a_desk():
-    """0.19.0: wide, the menu opens the house drawer; HA's sidebar is its last row and its fallback."""
-    assert "/* house-drawer v1 BEGIN" in JS and "/* house-drawer v1 END */" in JS
-    assert "if (!this._narrow && window.PurdyHouseDrawer && window.PurdyHouseDrawer.open({ hass: this._hass, onHA: ha })) return;" in JS
 
 
 def test_unread_tiles_fold_into_one_chip_row():
