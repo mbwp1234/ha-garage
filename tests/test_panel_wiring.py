@@ -23,7 +23,7 @@ def test_typed_mileage_is_wired_end_to_end():
 
 
 def test_picture_tile_follows_the_theme():
-    rule = re.search(r"'[^']*\.sk-veh\{[^']*\}", JS).group(0)
+    rule = re.search(r"'\.sk-veh\{[^']*\}", JS).group(0)
     assert "var(--imgbg)" in rule and "#0B0F16" not in rule
     assert JS.count("--imgbg:") == 2      # one per theme
 
@@ -274,3 +274,12 @@ def test_the_overdue_stop_does_not_borrow_an_old_class():
     assert JS.count("(x.over ? ' sk-od' : '')") == 2
     assert "? ' now'" not in JS
     assert ".sk-vst.sk-od > i{" in JS and ".sk-road .st.sk-od{" in JS
+
+
+def test_the_phone_page_does_not_count_the_clock_twice():
+    """The HA app already starts the panel below the clock. Padding the whole inset again pushed
+    the bottom tiles under the dock; `dev/shoot.py --only-phone` measures the result."""
+    app = re.findall(r"'\.app\{max-width:560px[^']*'", JS)
+    assert "calc(env(safe-area-inset-top,0px) - var(--g-top,0px))" in app[-1]      # the later rule wins
+    assert JS.count("this._onTop()") == 2      # when it mounts, and on each render
+    assert "addEventListener('resize', this._onTop)" in JS and "removeEventListener('resize', this._onTop)" in JS

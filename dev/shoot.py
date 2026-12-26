@@ -161,6 +161,7 @@ def main() -> None:
     ap.add_argument("--days", type=int, default=3, help="shoot the day sheet for this many of the card's latest driving days")
     ap.add_argument("--tires", default="file", choices=["file", "ok", "leak", "none"], help="tire fixture")
     ap.add_argument("--battery", help="the dongle supply-voltage entity (battery_entity option)")
+    ap.add_argument("--only-phone", action="store_true", help="just the two in-app iPhone shots, and whether the page fits")
     ap.add_argument("--live-history", action="store_true",
                     help="answer history calls from live HA (HOMEASSISTANT_URL/_TOKEN from a .env above cwd, or --env)")
     ap.add_argument("--tank", type=float, default=79.9, help="tank size in litres")
@@ -225,13 +226,28 @@ def main() -> None:
         b = p.chromium.launch(executable_path=os.environ.get("CHROME") or None)
         shots = []
         for name, w, h, dark, narrow in [("phone-light", 390, 844, False, True), ("phone-dark", 390, 844, True, True),
-                                         ("desktop", 1280, 800, False, False), ("desktop-dark", 1280, 800, True, False)]:
+                                         ("desktop", 1280, 800, False, False), ("desktop-dark", 1280, 800, True, False)] if not a.only_phone else []:
             pg = b.new_page(viewport={"width": w, "height": h}, device_scale_factor=2 if w < 500 else 1)
             errs = page_for(pg, dark, narrow)
             sw = pg.evaluate("() => { const r = el.shadowRoot.querySelector('.scroll'); return [r.scrollWidth, r.clientWidth]; }")
             pg.screenshot(path=str(OUT / f"{name}.png"))
             shots.append((name, errs, sw))
             pg.close()
+        # The HA app on an iPhone: HA pads the page below the clock, and the insets are real.
+        for name, w, h, inset in [("phone-app", 390, 844, 47), ("phone-app-tall", 440, 956, 62)]:
+            pg = b.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
+            pg.context.new_cdp_session(pg).send("Emulation.setSafeAreaInsetsOverride", {"insets": {"top": inset, "bottom": 34}})
+            pg.add_init_script("addEventListener('DOMContentLoaded',()=>{document.body.style.paddingTop='%dpx'})" % inset)
+            errs = page_for(pg, True, True)
+            pg.wait_for_timeout(300)
+            pg.screenshot(path=str(OUT / f"{name}.png"))
+            print(name, errs, pg.evaluate("""() => { const q = s => el.shadowRoot.querySelector(s), b = getComputedStyle(document.documentElement).getPropertyValue('--house-b');
+              const d = document.createElement('div'); d.style.cssText = 'position:fixed;height:' + b; document.body.appendChild(d); const dock = innerHeight - d.offsetHeight; d.remove();
+              const last = q('.sk-page').lastElementChild.getBoundingClientRect().bottom, sc = q('.scroll');
+              return {top: el.style.getPropertyValue('--g-top'), title: Math.round(q('.sk-hd').getBoundingClientRect().top), last: Math.round(last), dock: dock, picture: q('.sk-veh').offsetHeight, scrolls: sc.scrollHeight - sc.clientHeight, fits: last <= dock}; }"""))
+            pg.close()
+        if a.only_phone:
+            return
         pg = b.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
         errs = page_for(pg, False, True)
         for nm, sel in [("sheet-item", f"[data-act=item][data-n='{a.item}']"), ("sheet-log", "[data-act=log]"),
