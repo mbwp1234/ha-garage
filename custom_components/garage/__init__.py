@@ -857,7 +857,8 @@ def _register_services(hass: HomeAssistant) -> None:
 async def ws_get(hass, connection, msg):
     rts = runtimes(hass)
     vehicles = [{"entry_id": r.entry_id, "name": r.name,
-                 "summary": {k: r.summary.get(k, 0) for k in ("over", "soon", "nolog")}} for r in rts.values()]
+                 "summary": {k: r.summary.get(k, 0) for k in ("over", "soon", "nolog")},
+                 "unit": r.schedule.get("unit", "mi")} for r in rts.values()]
     if not rts:
         connection.send_result(msg["id"], {"vehicles": [], "vehicle": None})
         return
